@@ -154,8 +154,8 @@ fn sending(app: &mut App, ui: &mut Ui, on: bool) {
     }
 
     let about = tr(
-        "Якщо світ збирає помилки, програма може сама надсилати його авторові ваші побажання та звіти з коментарями: текст, знімки, місце й час. Вашого імені вона не надсилає, але на знімку може бути видно інших гравців. Читати звіти й відповідати на них авторові може допомагати Claude, модель штучного інтелекту. Коли ви видаляєте звіт, він зникає і з сервера.",
-        "If a world collects bugs, the program can send your suggestions and reports with comments to its author: the text, pictures, location and time. It does not send your name, but other players may be visible in the picture. Claude, an AI model, may help the author to read the reports and to answer them. When you delete a report, it disappears from the server too.",
+        "Якщо світ збирає помилки, програма може сама надсилати його авторові ваші побажання та звіти з коментарями: текст, знімки, місце й час. Вашого імені вона не надсилає, але на знімку може бути видно інших гравців. Читати звіти й відповідати на них авторові може допомагати Claude, модель штучного інтелекту. Помилку автор може описати своїми словами в публічному issue на GitHub, але без вашого тексту й знімків. Коли ви видаляєте звіт, він зникає і з сервера.",
+        "If a world collects bugs, the program can send your suggestions and reports with comments to its author: the text, pictures, location and time. It does not send your name, but other players may be visible in the picture. Claude, an AI model, may help the author to read the reports and to answer them. The author may describe the bug in a public issue on GitHub in other words, but without your text and pictures. When you delete a report, it disappears from the server too.",
     );
     ui.label(RichText::new(about).color(DIM));
     let joining = &mut app.joining;

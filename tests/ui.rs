@@ -99,11 +99,13 @@ fn the_answer_of_the_author_is_shown() {
         let answer = "Дякуємо! Уночі вікна мають світитися, а вдень ні, тож це виправлено в новій версії світу.\n\nПодробиці: https://github.com/irrational-agent/vrc-world-bugs/issues/1.";
         store.update(4, |r| (r.status, r.answer) = (Status::Fixed, Some(answer.into()))).unwrap();
         store.update(3, |r| (r.status, r.answer) = (Status::Declined, Some("Ліхтар там і стоїть.".into()))).unwrap();
+        store.update(4, |r| r.issue = Some("https://github.com/somebody/some-world/issues/12".into())).unwrap();
         store.update(2, |r| r.answer = Some("Подивлюся.".into())).unwrap();
     });
     window.click_part("Закриті");
     window.click_part("Вікна світяться");
     assert!(window.sees("Відповідь автора світу") && window.sees("vrc-world-bugs/issues/1"));
+    assert!(window.sees("Відкрити issue на GitHub"));
     window.shot("answer");
     window.click_part("Ліхтар стоїть");
     window.shot("declined");

@@ -15,6 +15,7 @@ pub struct Data {
     pub reports: BTreeMap<String, Value>,
     pub files: BTreeMap<(String, String), Vec<u8>>,
     answers: BTreeMap<String, String>,
+    issues: BTreeMap<String, String>,
     revisions: BTreeMap<String, u64>,
     revision: u64,
     /// Methods and paths, in the order in which they came.
@@ -49,6 +50,12 @@ impl Collector {
     pub fn mark(&self, id: &str, status: &str) {
         let mut data = self.data.lock().unwrap();
         data.reports.get_mut(id).unwrap()["status"] = json!(status);
+        data.touch(id);
+    }
+
+    pub fn link(&self, id: &str, issue: &str) {
+        let mut data = self.data.lock().unwrap();
+        data.issues.insert(id.to_owned(), issue.to_owned());
         data.touch(id);
     }
 
@@ -87,7 +94,7 @@ impl Data {
             let news = self.revisions.iter().filter(|(id, at)| **at > after && self.reports.contains_key(*id));
             let item = |id: &String| {
                 let answer = self.answers.get(id).map(|text| json!({ "text": text, "at": 1 }));
-                json!({ "report": self.reports[id], "status": self.reports[id]["status"], "answer": answer })
+                json!({ "report": self.reports[id], "status": self.reports[id]["status"], "answer": answer, "issue": self.issues.get(id) })
             };
             let reports: Vec<_> = news.map(|(id, _)| item(id)).collect();
             return (200, json!({ "reports": reports, "revision": self.revision, "more": false }));

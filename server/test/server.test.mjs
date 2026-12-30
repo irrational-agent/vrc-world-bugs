@@ -132,6 +132,26 @@ test("the author answers, and the sender sees it", async () => {
 	assert.deepEqual(await news(), [["open", "open", null]]);
 });
 
+test("the author links an issue, and it stays when the answer changes", async () => {
+	const path = `/api/reports/${id("d")}`;
+	const issue = "https://github.com/somebody/some-world/issues/12";
+	await ask("f", "PUT", path, report(id("d"), {}, { source: "text", shot: null, issue }));
+	const now = async () => {
+		const { reports } = (await ask("f", "GET", "/api/reports")).body;
+		return reports.filter((r) => r.report.id === id("d")).map((r) => [r.status, r.answer?.text ?? null, r.issue, "issue" in r.report]);
+	};
+	assert.deepEqual(await now(), [["open", null, null, false]]);
+	assert.equal((await ask("f", "PATCH", path, { issue })).body.error, "only_author");
+	for (const odd of ["javascript:alert(1)", "https://example.com/a/b/issues/1", `${issue}?x`, `${issue}\n`, 12]) {
+		assert.equal((await ask("a", "PATCH", path, { issue: odd })).body.error, "bad_issue");
+	}
+	assert.equal((await ask("a", "PATCH", path, { issue })).status, 200);
+	assert.equal((await ask("a", "PATCH", path, { status: "fixed", answer: "Готово" })).status, 200);
+	assert.deepEqual(await now(), [["fixed", "Готово", issue, false]]);
+	assert.equal((await ask("a", "PATCH", path, { issue: "" })).status, 200);
+	assert.deepEqual(await now(), [["fixed", "Готово", null, false]]);
+});
+
 test("a picture that was replaced or removed does not stay", async () => {
 	const path = `/api/reports/${id("2")}`;
 	const first = { "shot.jpg": picture("s"), "ref-1.png": picture("r"), "ref-2.png": picture("q") };

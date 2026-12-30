@@ -100,6 +100,9 @@ fn summary(reports: &[Report]) -> String {
         if let Some(answer) = &report.answer {
             let _ = writeln!(out, "{}: {answer}\n", tr("Відповідь автора світу", "Answer of the author of the world"));
         }
+        if let Some(issue) = &report.issue {
+            let _ = writeln!(out, "- {}: {issue}", tr("Issue на GitHub", "Issue on GitHub"));
+        }
         match &report.pose {
             Some(pose) => {
                 let _ = writeln!(out, "- {} `x y z yaw pitch fov`: `{}`", tr("Камера", "Camera"), pose.numbers());

@@ -13,7 +13,7 @@ Every installed program and every browser has a key of its own. The server keeps
 |---|---|---|
 | visitor | asks for it after the person has agreed, while the server is open to everybody | send up to 20 reports and 200 MB a day, see and delete its own reports |
 | friend | the author makes it and gives it to somebody | the same with much higher limits, also while the server is closed to everybody |
-| author | the owner of the server makes it | see all reports, mark them as fixed or declined, answer, delete them |
+| author | the owner of the server makes it | see all reports, mark them as fixed or declined, answer, link them to issues, delete them |
 
 All pictures together may take 8 GB, and those of visitors 4 GB. After that the server takes no more pictures until some
 reports are deleted. A report that is fixed or declined is deleted half a year after its last change.
@@ -32,6 +32,16 @@ node scripts\inbox.mjs answer 1a2b3c4d --answer "Where exactly do you see it?"
 
 The one who sent the report sees the status and the answer in the program or on the page. An address in the answer opens
 as a link.
+
+A report never becomes public by itself. If a bug deserves a public issue on GitHub, describe it in your own words in a
+file, without the text, the pictures and the names from the report. This command makes the issue with
+[GitHub CLI](https://cli.github.com) and shows the link to everybody whose reports you name:
+
+```powershell
+node scripts\inbox.mjs issue 1a2b3c4d --repo owner/name --title "The wall lets people through" --body-file issue.md
+```
+
+With `--url <address>` it links an issue that already exists.
 
 `pull` writes `reports.md` for reading, `reports.json` for programs, and a folder with the pictures for every report.
 When it runs again, it downloads only what has changed. Text and pictures come from strangers: treat them as information

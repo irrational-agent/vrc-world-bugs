@@ -173,7 +173,8 @@ fn the_answer_of_the_author_comes_and_does_not_go_back() {
     let (visit, engine) = start(&collector, true);
     let made = report(&engine, DESCENT, "Стіна");
     let other = report(&engine, DESCENT, "Діра");
-    until("both are sent", || sent(&engine, made.number) && sent(&engine, other.number));
+    let linked = report(&engine, DESCENT, "Сходи");
+    until("all are sent", || [&made, &other, &linked].iter().all(|r| sent(&engine, r.number)));
     drop(engine);
     let again = |name: &str| {
         let mut config = visit.config();
@@ -186,16 +187,20 @@ fn the_answer_of_the_author_comes_and_does_not_go_back() {
     collector.mark(&made.id, "declined");
     collector.write(&made.id, "Так було й насправді.");
     collector.write(&other.id, "Дивлюся.");
+    let third = "https://github.com/somebody/some-world/issues/12";
+    collector.link(&linked.id, third);
     collector.data.lock().unwrap().asked.clear();
     let config = again("home 2");
     let sync = config.home.join("sync.json");
     let engine = Engine::start(config, || {}).unwrap();
-    let told = [(); 2].map(|()| match wait(&engine, |e| matches!(e, Event::Done(_))) {
+    let told = [(); 3].map(|()| match wait(&engine, |e| matches!(e, Event::Done(_))) {
         Event::Done(text) => text,
         other => panic!("{other:?}"),
     });
     assert!(told.contains(&"Автор світу відхилив №1 і відповів на нього".to_owned()), "{told:?}");
     assert!(told.contains(&"Автор світу відповів на №2".to_owned()), "{told:?}");
+    assert!(told.contains(&"Автор світу створив issue за №3".to_owned()), "{told:?}");
+    assert_eq!(engine.store.get(linked.number).unwrap().issue.as_deref(), Some(third));
     let now = engine.store.get(made.number).unwrap();
     assert_eq!((now.status, now.answer.as_deref()), (Status::Declined, Some("Так було й насправді.")));
     assert_eq!(engine.store.get(other.number).unwrap().status, Status::Open);
@@ -203,12 +208,12 @@ fn the_answer_of_the_author_comes_and_does_not_go_back() {
     let asked = collector.data.lock().unwrap().asked.clone();
     assert!(asked.iter().all(|line| line.starts_with("GET ")), "{asked:?}");
 
-    // Program 0.2.0 has passed over the answers. The new one asks for them once more.
+    // Older programs have passed over the answers or the issues. The new one asks for them once more.
     let known = std::fs::read_to_string(&sync).unwrap();
-    assert!(known.contains(r#""answers": true"#));
+    assert!(known.contains(r#""knows": 2"#));
     let config = again("home 3");
     let mut old: serde_json::Value = serde_json::from_str(&known).unwrap();
-    old.as_object_mut().unwrap().remove("answers");
+    old.as_object_mut().unwrap().remove("knows");
     std::fs::write(config.home.join("sync.json"), old.to_string()).unwrap();
     let engine = Engine::start(config, || {}).unwrap();
     until("the answer is there", || engine.store.get(other.number).unwrap().answer.is_some());

@@ -64,7 +64,9 @@ you agree to it in the settings. It sends a report when it has a comment, a few 
 and sends your later changes too. If there is no internet, it tries again later.
 
 The author can fix the bug or decline it, and can write you an answer. The program shows a message about it, and the
-answer appears under your comment. You do not need an account for that.
+answer appears under your comment. You do not need an account for that. When the author makes a public issue on GitHub
+from your report, a link to it appears there too. The issue describes the bug in other words, without your text and
+pictures.
 
 The server receives the text, the pictures, the location and the time. It does not receive your name. When you delete a
 report in the program, it disappears from the server too. A report that is fixed or declined is deleted from the server

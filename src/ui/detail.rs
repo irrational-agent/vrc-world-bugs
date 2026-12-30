@@ -42,6 +42,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 comment(app, ui, &report);
                 ui.add_space(6.0);
                 answer(ui, &report);
+                issue(ui, &report);
                 references(app, ui, &report);
             });
             ui.add_space(14.0);
@@ -234,6 +235,13 @@ fn answer(ui: &mut Ui, report: &Report) {
     });
     let edge = inside.response.rect;
     ui.painter().vline(edge.left() + 1.0, edge.y_range(), (2.0, ACCENT));
+    ui.add_space(10.0);
+}
+
+/// Where everybody can follow what happens with the bug.
+fn issue(ui: &mut Ui, report: &Report) {
+    let Some(issue) = &report.issue else { return };
+    ui.hyperlink_to(tr("Відкрити issue на GitHub", "Open the issue on GitHub"), issue).on_hover_text(issue);
     ui.add_space(10.0);
 }
 

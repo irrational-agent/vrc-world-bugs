@@ -99,12 +99,20 @@ pub struct Report {
     /// What the author of the world has answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<String>,
+    /// The address of the issue on GitHub that the author has made from this report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<String>,
 }
 
 impl Report {
     /// A suggestion or a remark. It has no picture of its own and no place.
     pub fn is_text(&self) -> bool {
         self.shot.is_none()
+    }
+
+    /// The report without what the author of the world has added to it.
+    pub fn own(&self) -> Report {
+        Report { answer: None, issue: None, ..self.clone() }
     }
 
     pub fn pictures(&self) -> impl Iterator<Item = &Image> {
@@ -239,6 +247,7 @@ impl Store {
             marks: Vec::new(),
             references: Vec::new(),
             answer: None,
+            issue: None,
         };
         let written = write(&folder, &report)?;
         // A number is not used again, or "bug 12" in an old message would point to another bug.

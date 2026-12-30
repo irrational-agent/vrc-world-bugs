@@ -4,7 +4,7 @@ const PICTURES = 12;
 const LONGEST_SIDE = 3840;
 const LONGEST_TEXT = 10_000;
 /** The version of the text above the checkbox. The server knows it too. */
-const AGREEMENT = 2;
+const AGREEMENT = 3;
 
 const { worlds, open } = JSON.parse(find("start").textContent);
 const page = document.documentElement;
@@ -507,7 +507,7 @@ function statusOf(status) {
 	return make("span", {}, tr("Ще не виправлено", "Not fixed yet"));
 }
 
-function message({ report, files, status, answer }) {
+function message({ report, files, status, answer, issue }) {
 	const time = new Date(report.taken_at);
 	const date = (language) => new Intl.DateTimeFormat(language, { dateStyle: "long", timeStyle: "short" }).format(time);
 	const when = make("time", { dateTime: report.taken_at }, tr(date("uk"), date("en-GB")));
@@ -529,6 +529,10 @@ function message({ report, files, status, answer }) {
 	if (answer !== null) {
 		const title = make("p", { className: "label" }, tr("Відповідь", "Answer"));
 		item.append(make("div", { className: "answer" }, title, make("p", { className: "words" }, ...linked(answer.text))));
+	}
+	if (issue !== null) {
+		const words = tr("Відкрити issue на GitHub", "Open the issue on GitHub");
+		item.append(make("p", { className: "issue" }, make("a", { href: issue, target: "_blank", rel: "noopener noreferrer" }, words)));
 	}
 	item.append(deletion(report.id, item));
 	return item;

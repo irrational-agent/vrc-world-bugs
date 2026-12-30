@@ -62,7 +62,8 @@ fn check(window: &mut Window, name: &str) {
 fn every_page_speaks_english() {
     let (mut window, _turn) = open(WIDE, |_, store| {
         fill(store);
-        store.update(1, |r| r.answer = Some("Thank you!".into())).unwrap();
+        let issue = "https://github.com/somebody/some-world/issues/12";
+        store.update(1, |r| (r.answer, r.issue) = (Some("Thank you!".into()), Some(issue.into()))).unwrap();
     });
     assert!(window.sees("#4") && window.sees("Mark as fixed") && window.sees("Export 3 reports"));
     check(&mut window, "report");
@@ -75,7 +76,7 @@ fn every_page_speaks_english() {
     window.click_part("Closed");
     window.click_part("The door");
     assert!(window.sees("Reopen") && window.sees("Export 1 report"));
-    assert!(window.sees("Answer of the author of the world"));
+    assert!(window.sees("Answer of the author of the world") && window.sees("Open the issue on GitHub"));
     check(&mut window, "fixed");
     window.click("Delete the report");
     window.wait_for("Report #1 is in the Recycle Bin");

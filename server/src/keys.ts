@@ -4,7 +4,7 @@ const DAY = 86_400_000;
 /** Even a flood from many addresses stops here until the next day. */
 const NEW_KEYS_A_DAY = 200;
 /** Versions of the text that the person has agreed to. The first one is in program 0.2.0. */
-const AGREEMENTS = [1, 2];
+const AGREEMENTS = [1, 2, 3];
 
 /** A program introduces itself after its owner has agreed to send reports, and gets a key of its own. */
 export async function introduce(request: Request, env: Env): Promise<Response> {

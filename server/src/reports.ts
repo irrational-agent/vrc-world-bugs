@@ -18,6 +18,7 @@ const LIMITS = {
 };
 const STATUSES = ["open", "fixed", "declined"];
 const FILE = /^(shot|ref-\d{1,3})\.(png|jpg)$/;
+const ISSUE = /^https:\/\/github\.com\/[\w.-]{1,100}\/[\w.-]{1,100}\/issues\/\d{1,9}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 /** Goes before a change in the same batch, which is one transaction. */
 const COUNT = "UPDATE settings SET value = value + 1 WHERE name = 'revision'";
@@ -30,6 +31,7 @@ interface Row {
 	body: string;
 	answer: string;
 	answered_at: number | null;
+	issue: string;
 	updated_at: number;
 	revision: number;
 	role: string;
@@ -48,7 +50,7 @@ export async function list(env: Env, key: Key, query: URLSearchParams): Promise<
 	if (!Number.isSafeInteger(after)) throw new Refusal(400, "bad_query");
 	const all = key.role === "author" && !query.has("mine");
 	const rows = await env.DB.prepare(
-		`SELECT r.id, r.key_id, r.status, r.body, r.answer, r.answered_at, r.updated_at, r.revision, k.role, k.name,
+		`SELECT r.id, r.key_id, r.status, r.body, r.answer, r.answered_at, r.issue, r.updated_at, r.revision, k.role, k.name,
 			(SELECT GROUP_CONCAT(name) FROM files WHERE report_id = r.id AND arrived = 1) AS files
 		FROM reports r JOIN keys k ON k.id = r.key_id
 		WHERE r.revision > ?1 AND (?2 OR r.key_id = ?3) ORDER BY r.revision LIMIT ${PAGE}`,
@@ -60,6 +62,7 @@ export async function list(env: Env, key: Key, query: URLSearchParams): Promise<
 		report: { ...JSON.parse(row.body), status: row.status === "open" ? "open" : "fixed" },
 		status: row.status,
 		answer: row.answer === "" ? null : { text: row.answer, at: row.answered_at },
+		issue: row.issue === "" ? null : row.issue,
 		from: { key: row.key_id, role: row.role, name: row.name },
 		files: row.files?.split(",") ?? [],
 		updated_at: row.updated_at,
@@ -74,7 +77,7 @@ export async function list(env: Env, key: Key, query: URLSearchParams): Promise<
 export async function put(request: Request, env: Env, key: Key, id: string): Promise<Response> {
 	await mayWrite(env, key);
 	const { report, files } = check(await smallJson(request, LARGEST_REPORT), id);
-	const { status, answer, ...body } = report;
+	const { status, answer, issue, ...body } = report;
 	const world = (report.world as { id: string }).id;
 	const known = await env.DB.prepare("SELECT key_id FROM reports WHERE id = ?").bind(id).first<string>("key_id");
 	if (known !== null && known !== key.id) throw new Refusal(403, "not_yours");
@@ -212,25 +215,28 @@ function type(name: string): string {
 	return name.endsWith(".png") ? "image/png" : "image/jpeg";
 }
 
-/** Changes the status, the answer or both. Only an author may decline a report or answer to it. */
+/** Changes the status, the answer and the issue, or some of them. A sender may only open a report again or close it. */
 export async function change(request: Request, env: Env, key: Key, id: string): Promise<Response> {
 	await own(env, key, id, true);
-	const { status = null, answer = null } = await smallJson(request, 20_000);
+	const { status = null, answer = null, issue = null } = await smallJson(request, 20_000);
 	if (status !== null && !STATUSES.includes(status as string)) throw new Refusal(400, "bad_status");
 	if (answer !== null && (typeof answer !== "string" || answer.length > LONGEST_ANSWER)) {
 		throw new Refusal(400, "bad_answer");
 	}
-	if (key.role !== "author" && (status === "declined" || answer !== null)) throw new Refusal(403, "only_author");
+	if (issue !== null && issue !== "" && !(typeof issue === "string" && ISSUE.test(issue))) {
+		throw new Refusal(400, "bad_issue");
+	}
+	if (key.role !== "author" && (status === "declined" || answer !== null || issue !== null)) throw new Refusal(403, "only_author");
 	const words = typeof answer === "string" ? answer.trim() : null;
 	await env.DB.batch([
 		env.DB.prepare(COUNT),
 		// Every expression sees the old values, so the time changes only together with the answer.
 		env.DB.prepare(
-			`UPDATE reports SET status = COALESCE(?1, status), answer = COALESCE(?2, answer),
+			`UPDATE reports SET status = COALESCE(?1, status), answer = COALESCE(?2, answer), issue = COALESCE(?5, issue),
 				answered_at = CASE WHEN ?2 IS NULL OR ?2 = answer THEN answered_at ELSE ?3 END,
 				updated_at = ?3, revision = ${REVISION}
-			WHERE id = ?4 AND (status <> COALESCE(?1, status) OR answer <> COALESCE(?2, answer))`,
-		).bind(status, words, Date.now(), id),
+			WHERE id = ?4 AND (status <> COALESCE(?1, status) OR answer <> COALESCE(?2, answer) OR issue <> COALESCE(?5, issue))`,
+		).bind(status, words, Date.now(), id, issue),
 	]);
 	return json({});
 }
