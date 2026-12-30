@@ -40,6 +40,11 @@ you took it while the program was closed, the program offers to add it the next 
 
 You can also add a picture with the plus button or drag it onto the list on the left.
 
+## Writing a suggestion
+
+If you want to suggest something or say what you do not like, you need no picture. Click the button with a message above
+the list and write. You can add your own pictures too, if they help.
+
 ## What you can do with a report
 
 - **Mark the spot on the picture.** Click where the bug is. Click the mark again to remove it.
@@ -48,7 +53,21 @@ You can also add a picture with the plus button or drag it onto the list on the 
 - **Mark the bug as fixed.** The report moves to the fixed ones but does not disappear.
 - **Delete the report.** Its folder goes to the Recycle Bin.
 
-## Giving the reports to the author of the world
+## Sending the reports to the author of the world
+
+Some worlds collect reports on a server. For such a world the program can send your reports by itself, but only after you
+agree to it in the settings. It sends a report when it has a comment, a few seconds after you have finished writing, and
+sends your later changes too. If there is no internet, it tries again later. When the author fixes the bug, the report
+moves to the fixed ones.
+
+The server receives the text, the pictures, the location and the time. It does not receive your name. When you delete a
+report in the program, it disappears from the server too. A report about a fixed bug is deleted from the server half a year
+later. The author decides whether everybody can send reports or only people who got a key.
+
+Kyiv - Andriivskyi Descent is the only world that uses this server now. If you make your own worlds, you can run
+[the same server](server/README.md) for them.
+
+### Exporting into a file
 
 The **Export** button puts the reports into one ZIP file. It takes the reports that the list shows now. To choose only
 some of them, point at a report and tick the box on its picture.
@@ -77,17 +96,18 @@ the key it is approximate, and the program reminds you of it.
 
 ## What the program reads and keeps
 
-Reports are kept in the folder `.world-bugs` in your Windows user folder. The program does not send them anywhere.
+Reports are kept in the folder `.world-bugs` in your Windows user folder. Until you agree to send them to the author of the
+world, they do not leave your PC.
 
 VRChat's log and its photos contain the names of people who were nearby. From the log the program takes only the name of
 the world, the path to the photo and the lines of the world's script, and it removes all hidden data from its copies of the
 pictures. Still, other players and the names above them may be visible in the picture itself. Look through the pictures
-before you give them to anyone.
+before you write a comment that lets them go, or before you give the file to anyone.
 
 ## Settings
 
 The gear button opens the settings. There you can choose another key, turn off the comment window over the game, choose
-from which worlds photos are taken, and change the language. The key works only while VRChat's window is active, so it does
+from which worlds photos are taken, agree to send reports or stop it, and change the language. The key works only while VRChat's window is active, so it does
 its usual job in other programs.
 
 ## Adding the script to your world
