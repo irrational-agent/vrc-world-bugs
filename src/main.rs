@@ -10,6 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, SW_RESTORE, SetForegr
 use windows::core::{PCWSTR, h};
 use world_bugs::engine::Config;
 use world_bugs::icon;
+use world_bugs::language::tr;
 use world_bugs::ui::App;
 
 fn main() {
@@ -29,7 +30,7 @@ fn main() {
     let options = eframe::NativeOptions { viewport, centered: true, ..Default::default() };
     let ran = eframe::run_native("World Bugs", options, Box::new(|cc| Ok(Box::new(App::new(&cc.egui_ctx, config)?))));
     if let Err(e) = ran {
-        let text = format!("Програма не змогла запуститися: {e}");
+        let text = format!("{}: {e}", tr("Програма не змогла запуститися", "The program could not start"));
         rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Error)
             .set_title("World Bugs")

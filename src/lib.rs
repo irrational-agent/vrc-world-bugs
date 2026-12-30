@@ -6,6 +6,7 @@ pub mod gamelog;
 pub mod hotkey;
 pub mod icon;
 pub mod imaging;
+pub mod language;
 pub mod pose;
 pub mod settings;
 pub mod store;

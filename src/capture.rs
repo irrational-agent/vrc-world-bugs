@@ -23,6 +23,8 @@ use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
 use windows::core::{Interface, factory};
 
+use crate::language::tr;
+
 const PATIENCE: Duration = Duration::from_millis(1500);
 
 /// The picture and the Unix time in milliseconds when it was taken.
@@ -35,7 +37,7 @@ pub fn window(hwnd: HWND) -> Result<(RgbaImage, i64)> {
     let item: GraphicsCaptureItem = unsafe {
         factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?
             .CreateForWindow(hwnd)
-            .context("Windows не дозволяє зняти це вікно")?
+            .context(tr("Windows не дозволяє зняти це вікно", "Windows does not let this window be captured"))?
     };
     let winrt: IDirect3DDevice =
         unsafe { CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<IDXGIDevice>()?)? }.cast()?;
@@ -52,7 +54,7 @@ pub fn window(hwnd: HWND) -> Result<(RgbaImage, i64)> {
         if let Ok(frame) = pool.TryGetNextFrame() {
             break frame;
         }
-        ensure!(Instant::now() < deadline, "гра не показала жодного кадру");
+        ensure!(Instant::now() < deadline, tr("гра не показала жодного кадру", "the game did not show a single frame"));
         std::thread::sleep(Duration::from_millis(2));
     };
     let at = crate::gamelog::now();
@@ -78,7 +80,10 @@ fn device() -> Result<(ID3D11Device, ID3D11DeviceContext)> {
             Some(&mut context),
         )?;
     }
-    Ok((device.context("немає D3D11")?, context.context("немає D3D11")?))
+    Ok((
+        device.context(tr("немає D3D11", "there is no D3D11"))?,
+        context.context(tr("немає D3D11", "there is no D3D11"))?,
+    ))
 }
 
 /// The part of the captured window inside its frame and title bar.
@@ -115,7 +120,8 @@ fn read(
         };
         let mut staging = None;
         device.CreateTexture2D(&staging_desc, None, Some(&mut staging))?;
-        let staging: ID3D11Texture2D = staging.context("немає пам'яті на знімок")?;
+        let staging: ID3D11Texture2D =
+            staging.context(tr("немає пам'яті на знімок", "there is no memory for the screenshot"))?;
         context.CopyResource(&staging, &source);
 
         let size = frame.ContentSize()?;
@@ -130,7 +136,7 @@ fn read(
             None => [0, 0, width, height],
         };
         if left >= right || top >= bottom {
-            bail!("вікно гри згорнуто");
+            bail!(tr("вікно гри згорнуто", "the game's window is minimised"));
         }
 
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
@@ -142,6 +148,7 @@ fn read(
             pixels.extend(row.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], 255]));
         }
         context.Unmap(&staging, 0);
-        RgbaImage::from_raw(right - left, bottom - top, pixels).context("дивний розмір знімка")
+        RgbaImage::from_raw(right - left, bottom - top, pixels)
+            .context(tr("дивний розмір знімка", "the screenshot has an odd size"))
     }
 }

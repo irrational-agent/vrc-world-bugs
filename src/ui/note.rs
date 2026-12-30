@@ -10,12 +10,15 @@ use eframe::egui::{
 use super::theme::*;
 use super::widgets::{cover, primary};
 use super::{App, incoming};
+use crate::language::{say, tr};
 use crate::store::NoPose;
 use crate::{game, text};
 
 const SIZE: egui::Vec2 = vec2(560.0, 190.0);
 /// Lets the window be found among the windows of the system.
-const TITLE: &str = "World Bugs: коментар до знімка";
+fn title() -> &'static str {
+    tr("World Bugs: коментар до знімка", "World Bugs: comment on the screenshot")
+}
 /// The place comes from the log a moment after the picture.
 const PLACE_COMES: Duration = Duration::from_secs(2);
 
@@ -55,7 +58,7 @@ pub fn show(app: &mut App, ctx: &Context) {
     }
     let id = ViewportId::from_hash_of("note");
     let builder = ViewportBuilder::default()
-        .with_title(TITLE)
+        .with_title(title())
         .with_inner_size(SIZE)
         .with_decorations(false)
         .with_resizable(false)
@@ -97,7 +100,7 @@ fn place_over(game: isize) -> bool {
     };
     use windows::core::{HSTRING, PCWSTR};
     unsafe {
-        let Ok(window) = FindWindowW(PCWSTR::null(), &HSTRING::from(TITLE)) else { return false };
+        let Ok(window) = FindWindowW(PCWSTR::null(), &HSTRING::from(title())) else { return false };
         if !IsWindowVisible(window).as_bool() {
             return false;
         }
@@ -143,13 +146,13 @@ fn content(app: &mut App, ui: &mut Ui) -> Option<Answer> {
         ui.vertical(|ui| {
             let mut name = Id::NULL;
             ui.horizontal(|ui| {
-                name = ui.label(RichText::new(format!("Помилка №{number}")).font(semibold(16.0))).id;
+                name = ui.label(RichText::new(say!("Помилка №{number}", "Bug #{number}")).font(semibold(16.0))).id;
                 if let Some(report) = &report {
                     let (words, color) = match (&report.pose, report.no_pose) {
-                        (Some(_), _) => ("місце записано".to_owned(), GREEN),
+                        (Some(_), _) => (tr("місце записано", "location is saved").to_owned(), GREEN),
                         (None, Some(NoPose::NotInLog)) if note.since.elapsed() < PLACE_COMES => {
                             ui.ctx().request_repaint_after(Duration::from_millis(200));
-                            ("шукаю місце…".to_owned(), FAINT)
+                            (tr("шукаю місце…", "looking for the location…").to_owned(), FAINT)
                         }
                         (None, reason) => (text::no_pose(reason).to_owned(), ACCENT),
                     };
@@ -158,7 +161,7 @@ fn content(app: &mut App, ui: &mut Ui) -> Option<Answer> {
             });
             let edit = TextEdit::multiline(&mut note.text)
                 .id(Id::unique("note text"))
-                .hint_text("Що тут не так і як має бути")
+                .hint_text(tr("Що тут не так і як має бути", "What is wrong here and how it should be"))
                 .margin(vec2(9.0, 7.0))
                 .desired_rows(3)
                 .desired_width(f32::INFINITY);
@@ -174,12 +177,16 @@ fn content(app: &mut App, ui: &mut Ui) -> Option<Answer> {
     });
     ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Shift+Enter починає новий рядок").size(13.0).color(FAINT));
+            ui.label(
+                RichText::new(tr("Shift+Enter починає новий рядок", "Shift+Enter starts a new line"))
+                    .size(13.0)
+                    .color(FAINT),
+            );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if primary(ui, true, "Зберегти (Enter)").clicked() {
+                if primary(ui, true, tr("Зберегти (Enter)", "Save (Enter)")).clicked() {
                     answer = Some(Answer::Save);
                 }
-                if ui.button("Видалити знімок").clicked() {
+                if ui.button(tr("Видалити знімок", "Delete the screenshot")).clicked() {
                     answer = Some(Answer::Delete);
                 }
             });

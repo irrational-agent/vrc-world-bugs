@@ -10,6 +10,7 @@ use eframe::egui::{
 use super::theme::*;
 use super::widgets::{cover, icon_button, paint_mark, secondary};
 use super::{App, Comment, open};
+use crate::language::{say, tr};
 use crate::pose::{Lens, Pose};
 use crate::store::{Mark, Report, Status};
 use crate::text;
@@ -53,12 +54,20 @@ fn empty(app: &App, ui: &mut Ui) {
     ui.vertical_centered(|ui| {
         ui.set_max_width(560.0);
         ui.add_space(height * 0.26);
-        ui.label(RichText::new("Знайшли помилку у світі?").font(semibold(22.0)));
+        ui.label(RichText::new(tr("Знайшли помилку у світі?", "Found a bug in a world?")).font(semibold(22.0)));
         ui.add_space(2.0);
         for line in [
-            format!("Станьте так, щоб її було видно, і натисніть {key}."),
-            "Або зробіть фото камерою VRChat. Так зручніше у шоломі.".to_owned(),
-            "Готове зображення можна перетягнути сюди чи вставити через Ctrl+V.".to_owned(),
+            say!("Станьте так, щоб її було видно, і натисніть {key}.", "Stand where it can be seen and press {key}."),
+            tr(
+                "Або зробіть фото камерою VRChat. Так зручніше у шоломі.",
+                "Or take a photo with VRChat's camera. That is easier in a headset.",
+            )
+            .to_owned(),
+            tr(
+                "Готове зображення можна перетягнути сюди чи вставити через Ctrl+V.",
+                "You can also drag a picture here or paste it with Ctrl+V.",
+            )
+            .to_owned(),
         ] {
             ui.label(RichText::new(line).color(DIM));
         }
@@ -71,24 +80,25 @@ fn title(ui: &mut Ui, text: &str) -> egui::Response {
 
 fn header(app: &mut App, ui: &mut Ui, report: &Report) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(format!("№{}", report.number)).font(semibold(24.0)));
+        ui.label(RichText::new(text::number(report.number)).font(semibold(24.0)));
         ui.add_space(4.0);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.add_space(12.0);
-            if icon_button(ui, icon::DELETE, "Видалити звіт").clicked() {
+            if icon_button(ui, icon::DELETE, tr("Видалити звіт", "Delete the report")).clicked() {
                 app.delete(report.number);
             }
-            if icon_button(ui, icon::FOLDER, "Показати файли звіту").clicked() {
+            if icon_button(ui, icon::FOLDER, tr("Показати файли звіту", "Show the report's files")).clicked()
+            {
                 open(&app.store.folder(report.number));
             }
-            if icon_button(ui, icon::OPEN, "Відкрити знімок").clicked() {
+            if icon_button(ui, icon::OPEN, tr("Відкрити знімок", "Open the picture")).clicked() {
                 open(&app.store.folder(report.number).join(&report.shot.file));
             }
             let fixed = report.status == Status::Fixed;
             let label = if fixed {
-                "Повернути до відкритих"
+                tr("Повернути до відкритих", "Reopen")
             } else {
-                "Позначити виправленою"
+                tr("Позначити виправленою", "Mark as fixed")
             };
             if secondary(ui, label).clicked() {
                 let status = if fixed { Status::Open } else { Status::Fixed };
@@ -118,7 +128,7 @@ fn shot(app: &mut App, ui: &mut Ui, report: &Report) {
     cover(ui, rect, 8, texture.as_ref());
 
     let response = ui.interact(rect, Id::unique(("shot", report.number)), Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Знімок"));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, tr("Знімок", "Picture")));
     let at = |mark: &Mark| rect.min + rect.size() * vec2(mark.x, mark.y);
     let pointer = response.hover_pos().or(response.interact_pointer_pos());
     let near = pointer.and_then(|p| report.marks.iter().position(|mark| at(mark).distance(p) < MARK_REACH));
@@ -137,15 +147,15 @@ fn shot(app: &mut App, ui: &mut Ui, report: &Report) {
         });
     }
     let hint = if near.is_some() {
-        "Клацніть, щоб прибрати позначку"
+        tr("Клацніть, щоб прибрати позначку", "Click to remove the mark")
     } else {
-        "Клацніть там, де помилка"
+        tr("Клацніть там, де помилка", "Click where the bug is")
     };
     response.on_hover_cursor(CursorIcon::Crosshair).on_hover_text_at_pointer(hint);
 }
 
 fn comment(app: &mut App, ui: &mut Ui, report: &Report) {
-    let name = title(ui, "Коментар").id;
+    let name = title(ui, tr("Коментар", "Comment")).id;
     let loaded = app.comment.as_ref().is_some_and(|c| {
         // Somebody else may have changed the text on the disk.
         c.number == report.number && (c.changed.is_some() || c.text == report.comment)
@@ -157,7 +167,7 @@ fn comment(app: &mut App, ui: &mut Ui, report: &Report) {
     let Some(comment) = &mut app.comment else { return };
     let edit = TextEdit::multiline(&mut comment.text)
         .id_salt(("comment", report.number))
-        .hint_text("Що тут не так і як має бути")
+        .hint_text(tr("Що тут не так і як має бути", "What is wrong here and how it should be"))
         .margin(vec2(10.0, 8.0))
         .desired_rows(3)
         .desired_width(f32::INFINITY);
@@ -169,7 +179,7 @@ fn comment(app: &mut App, ui: &mut Ui, report: &Report) {
 
 fn place(ui: &mut Ui, report: &Report) {
     let Some(pose) = &report.pose else {
-        title(ui, "Місце невідоме");
+        title(ui, tr("Місце невідоме", "Unknown location"));
         let reason = text::no_pose(report.no_pose);
         let mut chars = reason.chars();
         let first: String = chars.next().into_iter().flat_map(char::to_uppercase).collect();
@@ -177,11 +187,12 @@ fn place(ui: &mut Ui, report: &Report) {
         return;
     };
     let right = ui.max_rect().right();
-    let row = title(ui, "Місце").rect;
+    let row = title(ui, tr("Місце", "Location")).rect;
     // The button is taller than the title, so it stands beside the rows and does not push them down.
     let corner = Rect::from_min_size(pos2(right - 36.0, row.top()), Vec2::splat(36.0));
     ui.scope_builder(egui::UiBuilder::new().max_rect(corner), |ui| {
-        if icon_button(ui, icon::COPY, "Скопіювати x y z yaw pitch fov").clicked() {
+        if icon_button(ui, icon::COPY, tr("Скопіювати x y z yaw pitch fov", "Copy x y z yaw pitch fov")).clicked()
+        {
             ui.ctx().copy_text(pose.numbers());
         }
     });
@@ -197,31 +208,34 @@ fn place(ui: &mut Ui, report: &Report) {
         note(words);
     }
     if let Some(version) = report.world.as_ref().and_then(|w| w.version.as_ref()) {
-        note(&format!("Версія світу: {version}"));
+        note(&say!("Версія світу: {version}", "World version: {version}"));
     }
 }
 
 fn rows(pose: &Pose) -> [(&'static str, String); 4] {
     let v = &pose.camera;
     let p = &pose.player;
-    let camera = if pose.lens == Lens::Photo { "Камера гри" } else { "Очі" };
+    let camera = if pose.lens == Lens::Photo { tr("Камера гри", "Game camera") } else { tr("Очі", "Eyes") };
     [
         (camera, format!("{:.2}  {:.2}  {:.2}", v.x, v.y, v.z)),
-        ("Напрям", format!("yaw {:.1}°  pitch {:.1}°", v.yaw, v.pitch)),
-        ("Кут огляду", format!("{:.1}°", v.fov)),
-        ("Ноги", format!("{:.2}  {:.2}  {:.2}", p.x, p.y, p.z)),
+        (tr("Напрям", "Direction"), format!("yaw {:.1}°  pitch {:.1}°", v.yaw, v.pitch)),
+        (tr("Кут огляду", "Field of view"), format!("{:.1}°", v.fov)),
+        (tr("Ноги", "Feet"), format!("{:.2}  {:.2}  {:.2}", p.x, p.y, p.z)),
     ]
 }
 
 fn references(app: &mut App, ui: &mut Ui, report: &Report) {
     ui.horizontal(|ui| {
-        title(ui, "Референси");
-        if ui.button("Додати").clicked() {
+        title(ui, tr("Референси", "References"));
+        if ui.button(tr("Додати", "Add")).clicked() {
             app.choose_references(ui.ctx(), report.number);
         }
     });
     if report.references.is_empty() {
-        let hint = "Фото, за якими видно, як має бути. Їх можна перетягнути сюди або вставити через Ctrl+V.";
+        let hint = tr(
+            "Фото, за якими видно, як має бути. Їх можна перетягнути сюди або вставити через Ctrl+V.",
+            "Photos that show how it should look. You can drag them here or paste them with Ctrl+V.",
+        );
         ui.label(RichText::new(hint).color(FAINT));
     }
     let size = vec2(REFERENCE.x.min(ui.available_width()), REFERENCE.y);
@@ -235,16 +249,19 @@ fn references(app: &mut App, ui: &mut Ui, report: &Report) {
                 ui.painter().rect_stroke(rect, 7.0, (1.0, alpha(ACCENT, 0.7)), StrokeKind::Inside);
                 let corner = Rect::from_min_size(pos2(rect.right() - 32.0, rect.top() + 6.0), Vec2::splat(26.0));
                 let remove = ui.interact(corner, Id::unique(("remove", report.number, &image.file)), Sense::click());
-                let label = format!("Прибрати {}", image.file);
+                let label = say!("Прибрати {}", "Remove {}", image.file);
                 remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
                 let fill = if remove.hovered() { CONTROL_HI } else { alpha(SIDE, 0.85) };
                 ui.painter().rect_filled(corner, 6.0, fill);
                 let center = corner.center();
                 ui.painter().text(center, egui::Align2::CENTER_CENTER, icon::CLOSE, icons(11.0), TEXT);
-                if remove.on_hover_text("Прибрати референс").clicked() {
+                if remove.on_hover_text(tr("Прибрати референс", "Remove the reference")).clicked() {
                     match app.store.remove_reference(report.number, &image.file) {
                         Ok(()) => app.images.forget(&path),
-                        Err(e) => app.notify(format!("Не вдалося прибрати референс: {e:#}"), true),
+                        Err(e) => app.notify(
+                            say!("Не вдалося прибрати референс: {e:#}", "Could not remove the reference: {e:#}"),
+                            true,
+                        ),
                     }
                     continue;
                 }

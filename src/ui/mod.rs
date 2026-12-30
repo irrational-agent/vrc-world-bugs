@@ -23,6 +23,7 @@ use image::RgbaImage;
 use crate::engine::{Config, Engine, Event, GameState};
 use crate::gamelog::Found;
 use crate::imaging::EXTENSIONS;
+use crate::language::{say, tr};
 use crate::store::{Report, Status, Store};
 use images::Images;
 use theme::*;
@@ -176,12 +177,12 @@ impl App {
                     if self.engine.settings().ask_comment {
                         self.ask_comment(number, window);
                     } else {
-                        self.notify(format!("Знімок №{number} збережено"), false);
+                        self.notify(say!("Знімок №{number} збережено", "Screenshot #{number} is saved"), false);
                     }
                 }
                 Event::Photo { number } => {
                     self.select(number);
-                    self.notify(format!("Фото з гри додано: №{number}"), false);
+                    self.notify(say!("Фото з гри додано: №{number}", "Photo from the game is added: #{number}"), false);
                 }
                 Event::Added { numbers } => {
                     if let Some(&last) = numbers.last() {
@@ -283,9 +284,9 @@ impl App {
                 if self.selected == Some(number) {
                     self.selected = next.copied();
                 }
-                self.notify(format!("Звіт №{number} у кошику"), false);
+                self.notify(say!("Звіт №{number} у кошику", "Report #{number} is in the Recycle Bin"), false);
             }
-            Err(e) => self.notify(format!("Не вдалося видалити звіт: {e:#}"), true),
+            Err(e) => self.notify(say!("Не вдалося видалити звіт: {e:#}", "Could not delete the report: {e:#}"), true),
         }
         self.refresh();
     }
@@ -351,27 +352,31 @@ impl App {
         };
         match self.selected {
             Some(number) => {
-                zone(list, "Новий звіт", target.is_none());
+                zone(list, tr("Новий звіт", "New report"), target.is_none());
                 let rest = Rect::from_min_max(list.right_top(), screen.max);
-                zone(rest, &format!("Референс до №{number}"), target.is_some());
+                zone(rest, &say!("Референс до №{number}", "Reference for #{number}"), target.is_some());
             }
-            None => zone(screen, "Новий звіт", true),
+            None => zone(screen, tr("Новий звіт", "New report"), true),
         }
     }
 
     fn choose_reports(&self, ctx: &Context) {
-        self.dialog(ctx, || pick_pictures("Знімки з помилками").map(Chosen::Reports));
+        self.dialog(ctx, || pick_pictures(tr("Знімки з помилками", "Pictures of bugs")).map(Chosen::Reports));
     }
 
     fn choose_references(&self, ctx: &Context, number: u32) {
-        self.dialog(ctx, move || pick_pictures("Референси").map(|paths| Chosen::References(number, paths)));
+        self.dialog(ctx, move || {
+            pick_pictures(tr("Референси", "References")).map(|paths| Chosen::References(number, paths))
+        });
     }
 
     fn choose_export(&mut self, ctx: &Context, numbers: Vec<u32>) {
         self.save_comment(true);
         self.dialog(ctx, move || {
             let name = format!("world-bugs_{}.zip", chrono::Local::now().format("%Y-%m-%d"));
-            let dialog = rfd::FileDialog::new().set_title("Вивантажити звіти").add_filter("Архів ZIP", &["zip"]);
+            let dialog = rfd::FileDialog::new()
+                .set_title(tr("Вивантажити звіти", "Export reports"))
+                .add_filter(tr("Архів ZIP", "ZIP archive"), &["zip"]);
             Some(Chosen::Export(numbers, dialog.set_file_name(name).save_file()?))
         });
     }
@@ -401,14 +406,23 @@ impl App {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Не треба").clicked() {
+                        if ui.button(tr("Не треба", "No, thanks")).clicked() {
                             answer = Some(false);
                         }
-                        if widgets::primary(ui, true, "Додати").clicked() {
+                        if widgets::primary(ui, true, tr("Додати", "Add")).clicked() {
                             answer = Some(true);
                         }
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            let text = format!("Поки програму було закрито, ви зробили {n} фото. Додати їх до звітів?");
+                            let text = match n {
+                                1 => say!(
+                                    "Поки програму було закрито, ви зробили 1 фото. Додати його до звітів?",
+                                    "You took 1 photo while the program was closed. Add it to the reports?"
+                                ),
+                                n => say!(
+                                    "Поки програму було закрито, ви зробили {n} фото. Додати їх до звітів?",
+                                    "You took {n} photos while the program was closed. Add them to the reports?"
+                                ),
+                            };
                             ui.add(egui::Label::new(text).truncate());
                         });
                     });
@@ -442,7 +456,7 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.set_max_width(560.0);
                             ui.label(&notice.text);
-                            if notice.problem && icon_button(ui, icon::CLOSE, "Сховати").clicked() {
+                            if notice.problem && icon_button(ui, icon::CLOSE, tr("Сховати", "Hide")).clicked() {
                                 closed = Some(i);
                             }
                         });
@@ -519,7 +533,7 @@ fn pointer(ctx: &Context) -> Option<Pos2> {
 }
 
 fn pick_pictures(title: &str) -> Option<Vec<PathBuf>> {
-    rfd::FileDialog::new().set_title(title).add_filter("Зображення", &EXTENSIONS).pick_files()
+    rfd::FileDialog::new().set_title(title).add_filter(tr("Зображення", "Pictures"), &EXTENSIONS).pick_files()
 }
 
 /// Opens a picture in its usual program, or a folder in Explorer.

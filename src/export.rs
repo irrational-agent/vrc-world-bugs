@@ -10,6 +10,7 @@ use serde::Serialize;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
+use crate::language::{say, tr};
 use crate::store::{Report, Source, Status, Store};
 use crate::text;
 
@@ -48,7 +49,8 @@ pub fn write_zip(store: &Store, reports: &[Report], path: &Path, at: i64) -> Res
 }
 
 fn fill(store: &Store, reports: &[Report], path: &Path, at: i64) -> Result<()> {
-    let file = File::create(path).with_context(|| format!("не вдалося створити {}", path.display()))?;
+    let file =
+        File::create(path).with_context(|| say!("не вдалося створити {}", "could not create {}", path.display()))?;
     let mut zip = ZipWriter::new(BufWriter::new(file));
     // The pictures are compressed already.
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
@@ -68,8 +70,9 @@ fn fill(store: &Store, reports: &[Report], path: &Path, at: i64) -> Result<()> {
     for report in reports {
         for image in std::iter::once(&report.shot).chain(&report.references) {
             let source = store.folder(report.number).join(&image.file);
-            let bytes = std::fs::read(&source)
-                .with_context(|| format!("у звіті №{} немає файлу {}", report.number, image.file))?;
+            let bytes = std::fs::read(&source).with_context(|| {
+                say!("у звіті №{} немає файлу {}", "report #{} has no file {}", report.number, image.file)
+            })?;
             zip.start_file(format!("{}/{}", folder(report), image.file), options)?;
             zip.write_all(&bytes)?;
         }
@@ -84,45 +87,53 @@ fn folder(report: &Report) -> String {
 
 /// The same list for reading.
 fn summary(reports: &[Report]) -> String {
-    let mut out = String::from("# Помилки у світі VRChat\n");
+    let mut out = format!("# {}\n", tr("Помилки у світі VRChat", "Bugs in a VRChat world"));
     for report in reports {
-        let done = if report.status == Status::Fixed { " (виправлено)" } else { "" };
-        let _ = write!(out, "\n## №{}{done}\n\n", report.number);
+        let done = if report.status == Status::Fixed { tr(" (виправлено)", " (fixed)") } else { "" };
+        let _ = write!(out, "\n## {}{done}\n\n", say!("№{}", "Bug {}", report.number));
         let comment = report.comment.trim();
-        let _ = writeln!(out, "{}\n", if comment.is_empty() { "Без коментаря." } else { comment });
+        let _ = writeln!(out, "{}\n", if comment.is_empty() { tr("Без коментаря.", "No comment.") } else { comment });
         match &report.pose {
             Some(pose) => {
-                let _ = writeln!(out, "- Камера `x y z yaw pitch fov`: `{}`", pose.numbers());
+                let _ = writeln!(out, "- {} `x y z yaw pitch fov`: `{}`", tr("Камера", "Camera"), pose.numbers());
                 if pose.camera.roll.abs() >= 0.5 {
-                    let _ = writeln!(out, "- Нахил камери убік (roll): {:.1}°", pose.camera.roll);
+                    let _ =
+                        writeln!(out, "- {}: {:.1}°", tr("Нахил камери убік (roll)", "Camera roll"), pose.camera.roll);
                 }
                 if let Some(words) = text::pose_note(report) {
                     let _ = writeln!(out, "- {words}");
                 }
                 let p = pose.player;
-                let _ = writeln!(out, "- Ноги гравця `x y z`: `{:.3} {:.3} {:.3}`", p.x, p.y, p.z);
+                let feet = tr("Ноги гравця", "Feet of the player");
+                let _ = writeln!(out, "- {feet} `x y z`: `{:.3} {:.3} {:.3}`", p.x, p.y, p.z);
             }
             None => {
-                let _ = writeln!(out, "- Місце невідоме: {}.", text::no_pose(report.no_pose));
+                let _ =
+                    writeln!(out, "- {}: {}.", tr("Місце невідоме", "Unknown location"), text::no_pose(report.no_pose));
             }
         }
         for (i, mark) in report.marks.iter().enumerate() {
             let (x, y) = (mark.x * report.shot.width as f32, mark.y * report.shot.height as f32);
-            let _ = writeln!(out, "- Позначка {} на знімку, пікселі від лівого верхнього кута: {x:.0}, {y:.0}", i + 1);
+            let line = say!(
+                "Позначка {} на знімку, пікселі від лівого верхнього кута: {x:.0}, {y:.0}",
+                "Mark {} on the picture, pixels from the top left corner: {x:.0}, {y:.0}",
+                i + 1
+            );
+            let _ = writeln!(out, "- {line}");
         }
         if let Some(world) = &report.world {
-            let version = world.version.as_ref().map(|v| format!(", версія {v}")).unwrap_or_default();
-            let _ = writeln!(out, "- Світ: {}{version}", world.name);
+            let version = world.version.as_ref().map(|v| say!(", версія {v}", ", version {v}")).unwrap_or_default();
+            let _ = writeln!(out, "- {}: {}{version}", tr("Світ", "World"), world.name);
         }
         let source = match report.source {
-            Source::Hotkey => "знімок вікна гри",
-            Source::Photo => "фото камерою VRChat",
-            Source::File => "додане зображення",
+            Source::Hotkey => tr("знімок вікна гри", "screenshot of the game's window"),
+            Source::Photo => tr("фото камерою VRChat", "photo with VRChat's camera"),
+            Source::File => tr("додане зображення", "added picture"),
         };
-        let _ = writeln!(out, "- Знято {}, {source}", text::date(&report.taken_at));
-        let _ = writeln!(out, "\n![знімок]({}/{})", folder(report), report.shot.file);
+        let _ = writeln!(out, "- {} {}, {source}", tr("Знято", "Taken"), text::date(&report.taken_at));
+        let _ = writeln!(out, "\n![{}]({}/{})", tr("знімок", "picture"), folder(report), report.shot.file);
         for (i, image) in report.references.iter().enumerate() {
-            let _ = writeln!(out, "![референс {}]({}/{})", i + 1, folder(report), image.file);
+            let _ = writeln!(out, "![{} {}]({}/{})", tr("референс", "reference"), i + 1, folder(report), image.file);
         }
     }
     out
@@ -143,6 +154,7 @@ mod tests {
 
     #[test]
     fn everything_is_in_the_zip() {
+        crate::language::Language::Ukrainian.apply();
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("reports"), false).unwrap();
         store.create(draft(), &picture(1)).unwrap();

@@ -11,6 +11,7 @@ use chrono::{DateTime, Local, SecondsFormat, TimeZone};
 use serde::{Deserialize, Serialize};
 
 use crate::imaging::Picture;
+use crate::language::{say, tr};
 use crate::pose::Pose;
 
 const FORMAT: u32 = 1;
@@ -117,7 +118,8 @@ struct Entry {
 
 impl Store {
     pub fn open(dir: &Path, recycle: bool) -> Result<Self> {
-        std::fs::create_dir_all(dir).with_context(|| format!("не вдалося створити теку {}", dir.display()))?;
+        std::fs::create_dir_all(dir)
+            .with_context(|| say!("не вдалося створити теку {}", "could not create the folder {}", dir.display()))?;
         let store = Self { dir: dir.to_owned(), recycle, reports: Mutex::default(), revision: AtomicU64::new(1) };
         store.reload();
         Ok(store)
@@ -259,7 +261,7 @@ impl Store {
             return Ok(());
         }
         if self.recycle {
-            trash::delete(path).context("не вдалося перемістити в кошик")
+            trash::delete(path).context(tr("не вдалося перемістити в кошик", "could not move it to the Recycle Bin"))
         } else if path.is_dir() {
             Ok(std::fs::remove_dir_all(path)?)
         } else {
@@ -270,7 +272,8 @@ impl Store {
 
 fn write_picture(folder: &Path, name: &str, picture: &Picture) -> Result<Image> {
     let file = format!("{name}.{}", picture.extension);
-    std::fs::write(folder.join(&file), &picture.bytes).context("не вдалося зберегти зображення")?;
+    std::fs::write(folder.join(&file), &picture.bytes)
+        .context(tr("не вдалося зберегти зображення", "could not save the picture"))?;
     Ok(Image { file, width: picture.width, height: picture.height })
 }
 
@@ -278,8 +281,9 @@ fn write_picture(folder: &Path, name: &str, picture: &Picture) -> Result<Image> 
 fn write(folder: &Path, report: &Report) -> Result<Option<SystemTime>> {
     let path = folder.join(FILE);
     let fresh = folder.join("report.json.new");
-    std::fs::write(&fresh, serde_json::to_vec_pretty(report)?).context("не вдалося зберегти звіт")?;
-    std::fs::rename(&fresh, &path).context("не вдалося зберегти звіт")?;
+    std::fs::write(&fresh, serde_json::to_vec_pretty(report)?)
+        .context(tr("не вдалося зберегти звіт", "could not save the report"))?;
+    std::fs::rename(&fresh, &path).context(tr("не вдалося зберегти звіт", "could not save the report"))?;
     Ok(modified(&path))
 }
 

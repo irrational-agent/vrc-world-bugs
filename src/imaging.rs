@@ -9,6 +9,8 @@ use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbaImage};
 
+use crate::language::tr;
+
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 pub const EXTENSIONS: [&str; 6] = ["png", "jpg", "jpeg", "webp", "bmp", "gif"];
 
@@ -24,7 +26,7 @@ pub struct Picture {
 impl Picture {
     /// Takes a file's bytes. PNG and JPEG keep their pixels as they are, other formats become PNG.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
-        let format = image::guess_format(bytes).context("це не зображення")?;
+        let format = image::guess_format(bytes).context(tr("це не зображення", "this is not a picture"))?;
         match format {
             // A damaged file must fail here, not when somebody opens the report.
             ImageFormat::Png => {
@@ -105,12 +107,12 @@ struct Chunk<'a> {
 }
 
 fn png_chunks(bytes: &[u8]) -> Result<Vec<Chunk<'_>>> {
-    let mut rest = bytes.strip_prefix(PNG_SIGNATURE).context("це не PNG")?;
+    let mut rest = bytes.strip_prefix(PNG_SIGNATURE).context(tr("це не PNG", "this is not a PNG"))?;
     let mut chunks = Vec::new();
     loop {
-        let len = rest.get(..4).context("обірваний PNG")?;
+        let len = rest.get(..4).context(tr("обірваний PNG", "the PNG is cut off"))?;
         let len = u32::from_be_bytes(len.try_into()?) as usize;
-        let whole = rest.get(..len.saturating_add(12)).context("обірваний PNG")?;
+        let whole = rest.get(..len.saturating_add(12)).context(tr("обірваний PNG", "the PNG is cut off"))?;
         let chunk = Chunk { kind: &whole[4..8], data: &whole[8..8 + len], whole };
         rest = &rest[whole.len()..];
         let last = chunk.kind == b"IEND";
@@ -135,17 +137,19 @@ fn clean_png(bytes: &[u8]) -> Result<Vec<u8>> {
 
 /// Phone photos keep the place where they were taken in APP1. Only the colour profile and Adobe's colour note stay.
 fn clean_jpeg(bytes: &[u8]) -> Result<Vec<u8>> {
-    let mut clean = bytes.get(..2).context("обірваний JPEG")?.to_vec();
+    let mut clean = bytes.get(..2).context(tr("обірваний JPEG", "the JPEG is cut off"))?.to_vec();
     let mut at = 2;
     loop {
-        let (Some(&0xFF), Some(&kind)) = (bytes.get(at), bytes.get(at + 1)) else { bail!("обірваний JPEG") };
+        let (Some(&0xFF), Some(&kind)) = (bytes.get(at), bytes.get(at + 1)) else {
+            bail!(tr("обірваний JPEG", "the JPEG is cut off"))
+        };
         if kind == 0xFF {
             at += 1; // padding
             continue;
         }
-        let len = bytes.get(at + 2..at + 4).context("обірваний JPEG")?;
+        let len = bytes.get(at + 2..at + 4).context(tr("обірваний JPEG", "the JPEG is cut off"))?;
         let end = at + 2 + u16::from_be_bytes([len[0], len[1]]) as usize;
-        let segment = bytes.get(at..end).context("обірваний JPEG")?;
+        let segment = bytes.get(at..end).context(tr("обірваний JPEG", "the JPEG is cut off"))?;
         let profile = kind == 0xE2 && segment.get(4..).is_some_and(|d| d.starts_with(b"ICC_PROFILE"));
         let note = (0xE1..=0xEF).contains(&kind) || kind == 0xFE;
         if profile || kind == 0xEE || !note {

@@ -12,11 +12,11 @@ use image::RgbaImage;
 use crate::gamelog::{self, Follower, Found, PhotoFile, Seen, Tracker};
 use crate::hotkey::{self, Current, Signal};
 use crate::imaging::{self, Picture};
+use crate::language::{Language, say, tr};
 use crate::pose::{Lens, Pose};
 use crate::settings::{self, Photos, Settings};
 use crate::store::{Draft, NoPose, Source, Store, World};
-use crate::text::plural;
-use crate::{capture, game};
+use crate::{capture, game, text};
 
 /// Worlds that ask for reports. Any other world joins them by writing its poses into the log.
 const COLLECTING: [&str; 1] = ["wrld_7af96a75-3bf8-4a5a-b30b-e1440121cf1c"];
@@ -30,6 +30,8 @@ pub struct Config {
     pub game_exe: String,
     /// Whether deleted reports go to the Recycle Bin.
     pub recycle: bool,
+    /// Spoken until the person chooses one.
+    pub language: Language,
 }
 
 impl Default for Config {
@@ -42,6 +44,7 @@ impl Default for Config {
             log_dir: or("WORLD_BUGS_LOGS", user.join(r"AppData\LocalLow\VRChat\VRChat")),
             game_exe: std::env::var("WORLD_BUGS_GAME").unwrap_or_else(|_| "VRChat.exe".into()),
             recycle: true,
+            language: Language::of_windows(),
         }
     }
 }
@@ -97,6 +100,7 @@ struct Shared {
     store: Arc<Store>,
     settings: Mutex<Settings>,
     file: settings::File,
+    language: Language,
     started_at: i64,
     waiting: Mutex<Vec<Waiting>>,
     events: Sender<Event>,
@@ -114,11 +118,13 @@ struct Waiting {
 impl Engine {
     /// `wake` is called from other threads after every event.
     pub fn start(config: Config, wake: impl Fn() + Send + Sync + 'static) -> Result<Self> {
-        std::fs::create_dir_all(&config.home)
-            .with_context(|| format!("не вдалося створити теку {}", config.home.display()))?;
+        std::fs::create_dir_all(&config.home).with_context(|| {
+            say!("не вдалося створити теку {}", "could not create the folder {}", config.home.display())
+        })?;
         let store = Arc::new(Store::open(&config.home.join("reports"), config.recycle)?);
         let file = settings::File::new(&config.home);
         let settings = file.read();
+        settings.language.unwrap_or(config.language).apply();
         let first = settings.hotkey;
         let (sender, events) = channel();
         let shared = Arc::new(Shared {
@@ -127,6 +133,7 @@ impl Engine {
             store: store.clone(),
             settings: Mutex::new(settings),
             file,
+            language: config.language,
             started_at: gamelog::now(),
             waiting: Mutex::default(),
             events: sender,
@@ -139,9 +146,11 @@ impl Engine {
                 let shared = on_key.clone();
                 std::thread::spawn(move || shared.capture(window));
             }
-            Signal::Taken(key) => {
-                on_key.problem(format!("{} зайнята іншою програмою. Виберіть іншу клавішу в налаштуваннях", key.name()))
-            }
+            Signal::Taken(key) => on_key.problem(say!(
+                "{} зайнята іншою програмою. Виберіть іншу клавішу в налаштуваннях",
+                "{} is used by another program. Choose another key in the settings",
+                key.name()
+            )),
         });
         let log = shared.clone();
         std::thread::spawn(move || log.follow());
@@ -184,7 +193,7 @@ impl Engine {
         let shared = self.shared.clone();
         std::thread::spawn(move || {
             let made = Picture::from_pixels(&image).and_then(|picture| shared.create_plain(gamelog::now(), &picture));
-            shared.add([(Path::new("буфер обміну"), made)].into_iter());
+            shared.add([(Path::new(tr("буфер обміну", "clipboard")), made)].into_iter());
         });
     }
 
@@ -205,7 +214,9 @@ impl Engine {
         let shared = self.shared.clone();
         std::thread::spawn(move || match Picture::from_pixels(&image) {
             Ok(picture) => shared.reference(number, &picture),
-            Err(e) => shared.problem(format!("Не вдалося вставити зображення: {e:#}")),
+            Err(e) => {
+                shared.problem(say!("Не вдалося вставити зображення: {e:#}", "Could not paste the picture: {e:#}"))
+            }
         });
     }
 
@@ -216,11 +227,14 @@ impl Engine {
             let reports: Vec<_> = numbers.iter().filter_map(|&n| shared.store.get(n)).collect();
             match crate::export::write_zip(&shared.store, &reports, &path, gamelog::now()) {
                 Ok(()) => {
-                    let n = reports.len();
-                    let reports = plural(n, "звіт", "звіти", "звітів");
-                    shared.send(Event::Done(format!("Вивантажено {n} {reports}: {}", path.display())));
+                    let reports = text::reports(reports.len());
+                    shared.send(Event::Done(say!(
+                        "Вивантажено {reports}: {}",
+                        "Exported {reports}: {}",
+                        path.display()
+                    )));
                 }
-                Err(e) => shared.problem(format!("Не вдалося вивантажити: {e:#}")),
+                Err(e) => shared.problem(say!("Не вдалося вивантажити: {e:#}", "Could not export: {e:#}")),
             }
         });
     }
@@ -238,17 +252,18 @@ impl Shared {
 
     fn not_added(&self, path: &Path, error: &anyhow::Error) {
         let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
-        self.problem(format!("Не вдалося додати «{name}»: {error:#}"));
+        self.problem(say!("Не вдалося додати «{name}»: {error:#}", "Could not add “{name}”: {error:#}"));
     }
 
     fn change_settings(&self, change: impl FnOnce(&mut Settings)) -> Settings {
         let mut settings = self.settings.lock().unwrap();
         let before = settings.clone();
         change(&mut settings);
+        settings.language.unwrap_or(self.language).apply();
         if *settings != before
             && let Err(e) = self.file.write(&settings)
         {
-            self.problem(format!("Не вдалося зберегти налаштування: {e:#}"));
+            self.problem(say!("Не вдалося зберегти налаштування: {e:#}", "Could not save the settings: {e:#}"));
         }
         settings.clone()
     }
@@ -265,7 +280,9 @@ impl Shared {
                 self.wait(number, at, Lens::Screen);
                 self.send(Event::Captured { number, window });
             }
-            Err(e) => self.problem(format!("Не вдалося зняти вікно гри: {e:#}")),
+            Err(e) => {
+                self.problem(say!("Не вдалося зняти вікно гри: {e:#}", "Could not capture the game's window: {e:#}"))
+            }
         }
     }
 
@@ -313,7 +330,7 @@ impl Shared {
     fn reference(&self, number: u32, picture: &Picture) {
         match self.store.add_reference(number, picture) {
             Ok(()) => (self.wake)(),
-            Err(e) => self.problem(format!("Не вдалося додати референс: {e:#}")),
+            Err(e) => self.problem(say!("Не вдалося додати референс: {e:#}", "Could not add the reference: {e:#}")),
         }
     }
 

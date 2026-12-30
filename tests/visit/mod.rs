@@ -9,6 +9,7 @@ use chrono::{Local, TimeZone};
 use image::{ImageFormat, Rgb, RgbImage};
 use world_bugs::engine::Config;
 use world_bugs::gamelog;
+use world_bugs::language::Language;
 
 pub const DESCENT: (&str, &str) = ("wrld_7af96a75-3bf8-4a5a-b30b-e1440121cf1c", "Kyiv - Andriivskyi Descent");
 pub const OTHER: (&str, &str) = ("wrld_00000000-0000-0000-0000-000000000001", "Another place");
@@ -17,6 +18,8 @@ pub const STRANGER: &str = "Somebody Else";
 
 pub struct Visit {
     pub dir: tempfile::TempDir,
+    /// What Windows speaks here.
+    pub language: Language,
     log: PathBuf,
 }
 
@@ -24,7 +27,7 @@ impl Visit {
     pub fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("logs")).unwrap();
-        let mut visit = Self { dir, log: PathBuf::new() };
+        let mut visit = Self { dir, language: Language::Ukrainian, log: PathBuf::new() };
         visit.start_game(gamelog::now() - 600_000);
         visit
     }
@@ -41,6 +44,7 @@ impl Visit {
             log_dir: self.dir.path().join("logs"),
             game_exe: "no such game.exe".into(),
             recycle: false,
+            language: self.language,
         }
     }
 
