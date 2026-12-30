@@ -1,75 +1,77 @@
-# Рядки в журналі VRChat
+# Lines in VRChat's log
 
-Скрипт світу пише своє місце звичайним `Debug.Log`. VRChat додає ці рядки до журналу
-`%USERPROFILE%\AppData\LocalLow\VRChat\VRChat\output_log_<дата>_<час>.txt`, звідки їх читає World Bugs.
+The script in the world writes the visitor's position with a plain `Debug.Log`. VRChat adds these lines to the log
+`%USERPROFILE%\AppData\LocalLow\VRChat\VRChat\output_log_<date>_<time>.txt`, and World Bugs reads them there.
 
-Рядки може писати будь-який світ. Програмі не важливо, який скрипт їх створив, якщо формат той самий.
+Any world can write such lines. The program does not care which script made them, as long as the format is the same.
 
-## Загальні правила
+## General rules
 
-- Кожен рядок починається з `[WorldBugs] ` і номера версії формату. Зараз це `1`.
-- Далі йде назва рядка (`hello` або `pose`), а за нею поля `назва=значення`, розділені одним пробілом.
-- Усі числа цілі. Дробове число в українській Windows має кому, а в англійській крапку, тому дробів тут немає.
-- Незнайомі поля й рядки програма пропускає. Нове поле можна додати без зміни версії. Версію треба збільшити, якщо
-  змінюється зміст полів, які вже є. Тоді старіша програма попросить себе оновити.
+- Every line begins with `[WorldBugs] ` and the version of the format, which is `1` now.
+- Then comes the name of the line (`hello` or `pose`) and after it the fields as `name=value`, separated by one space.
+- All numbers are whole. A fraction has a comma in Windows in some languages and a dot in others, so there are none.
+- The program skips fields and lines that it does not know. A new field can be added without a new version. The version
+  goes up when the meaning of existing fields changes. An older program then asks to be updated.
 
-## Рядок `hello`
+## The `hello` line
 
-Скрипт пише його один раз, коли починає роботу.
+The script writes it once, when it starts.
 
 ```
-[WorldBugs] 1 hello i=250 h=10000 vr=0 w=30 грудня, вечір
+[WorldBugs] 1 hello i=250 h=10000 vr=0 w=2026-12-30, evening
 ```
 
-| Поле | Значення |
+| Field | Meaning |
 |---|---|
-| `i` | найменший час між рядками `pose`, мілісекунди |
-| `h` | найбільший час між ними, коли людина стоїть на місці, мілісекунди |
-| `vr` | `1`, якщо людина у шоломі, інакше `0` |
-| `w` | версія світу. Це поле завжди останнє, і в ньому можуть бути пробіли |
+| `i` | the shortest time between `pose` lines, in milliseconds |
+| `h` | the longest time between them while the visitor stands still, in milliseconds |
+| `vr` | `1` if the visitor is in a headset, otherwise `0` |
+| `w` | the version of the world. This field is always the last one and may contain spaces |
 
-## Рядок `pose`
+## The `pose` line
 
 ```
 [WorldBugs] 1 pose t=1798635421930 p=-37106,1755,10429 r=0,22500,0 f=6000 s=1920x1080 b=-37035,5,10500
 ```
 
-| Поле | Значення |
+| Field | Meaning |
 |---|---|
-| `t` | час у мілісекундах від 1 січня 1970 року за UTC |
-| `p` | місце камери, тобто очей: `x,y,z` у міліметрах |
-| `r` | поворот камери: `pitch,yaw,roll` у сотих частках градуса |
-| `f` | вертикальний кут огляду в сотих частках градуса |
-| `s` | розмір зображення в пікселях |
-| `b` | місце ніг гравця: `x,y,z` у міліметрах |
+| `t` | the time in milliseconds since 1 January 1970, UTC |
+| `p` | the position of the camera, that is, of the eyes: `x,y,z` in millimetres |
+| `r` | the rotation of the camera: `pitch,yaw,roll` in hundredths of a degree |
+| `f` | the vertical field of view in hundredths of a degree |
+| `s` | the size of the picture in pixels |
+| `b` | the position of the player's feet: `x,y,z` in millimetres |
 
-Поки відкрито камеру VRChat, у рядку є ще п'ять полів. Поля `cp`, `cr`, `cf` і `cs` мають той самий зміст, що `p`, `r`, `f`
-і `s`, але описують цю камеру. Поле `cm` називає її режим, наприклад `PhotoOrVideo`.
+While VRChat's camera is open, the line has five more fields. `cp`, `cr`, `cf` and `cs` mean the same as `p`, `r`, `f` and
+`s`, but for that camera. `cm` is its mode, for example `PhotoOrVideo`.
 
 ```
 … cp=1500,2250,-3125 cr=1250,27100,1500 cf=3330 cs=1920x1080 cm=PhotoOrVideo
 ```
 
-Координати й кути такі самі, як у Unity: `transform.position` та `transform.eulerAngles`.
+Positions and angles are the same as in Unity: `transform.position` and `transform.eulerAngles`.
 
-## Коли скрипт пише
+## When the script writes
 
-Він дивиться на камери раз на `i` мілісекунд і пише рядок, якщо:
+It looks at the cameras every `i` milliseconds and writes a line if:
 
-- камера зсунулася більш ніж на 1 см;
-- вона повернулася більш ніж на 0,3°;
-- кут огляду змінився більш ніж на 0,3°;
-- камеру VRChat відкрили або закрили;
-- з останнього рядка минуло `h` мілісекунд.
+- the camera has moved by more than 1 cm;
+- it has turned by more than 0.3°;
+- the field of view has changed by more than 0.3°;
+- VRChat's camera has been opened or closed;
+- `h` milliseconds have passed since the last line.
 
-Рядок займає близько 150 байтів. Якщо людина рухається без зупинок, за годину набирається приблизно 2 МБ.
+A line takes about 150 bytes. A visitor who never stops moving adds about 2 MB per hour.
 
-## Як програма знаходить місце знімка
+## How the program finds the place of a picture
 
-Програма знає час знімка до мілісекунди. Вона бере два сусідні рядки й обчислює місце між ними. Якщо після останнього
-рядка нічого не змінювалося, людина стояла, тож діє останнє записане місце.
+The program knows the time of the picture to the millisecond. It takes the two lines around that time and works out the
+place between them. If nothing changed after the last line, the visitor stood still, so the last place holds.
 
-Місце лишається невідомим, якщо скрипт мовчав довше за `h` і ще кілька секунд. Якщо між двома рядками людина перемістилася
-більш ніж на 6 м, це телепорт, і програма бере ближчий за часом рядок, а не точку посередині.
+The place stays unknown if the script was silent for longer than `h` and a few more seconds. If the visitor moved by more
+than 6 m between two lines, it was a teleport, and the program takes the line that is nearer in time instead of a point
+in the middle.
 
-Для фото камерою VRChat програма бере поля `cp`, `cr` і `cf`. Якщо їх немає, вона бере очі й пише про це у звіті.
+For a photo taken with VRChat's camera the program uses `cp`, `cr` and `cf`. If they are missing, it uses the eyes and
+says so in the report.

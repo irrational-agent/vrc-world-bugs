@@ -2,7 +2,7 @@
 name = "world-bugs"
 version = "0.1.0"
 edition = "2024"
-description = "Збирає помилки у світах VRChat: знімок, місце, коментар і приклади"
+description = "Collects bugs found in a VRChat world: a picture, a comment and the exact place"
 build = "build.rs"
 
 [lib]

@@ -1,113 +1,120 @@
 # World Bugs
 
-Програма для тих, хто ходить світами VRChat і помічає в них помилки. Ви натискаєте клавішу, і програма зберігає знімок
-того, що бачите. Ви дописуєте кілька слів, а місце, де ви стояли, і напрям погляду програма записує сама. За цими числами
-автор світу знайде те саме місце й побачить помилку з того самого боку.
+*[Українською](README.uk.md)*
 
-![Вікно програми](docs/window.png)
+A Windows program for people who walk around VRChat worlds and notice bugs. You press a key, and the program saves a
+picture of what you see. You add a few words, and the program itself records where you stood and where you looked. With
+these numbers the author of the world finds the same spot and sees the bug from the same side.
 
-Програма працює на Windows. Входити у свій акаунт VRChat у ній не треба.
+![The window of the program](docs/window-en.png)
 
-## Як записати помилку
+The location comes from the world: a small script in it writes your position into the game's log on your PC, and the program
+reads it there. The script is part of this project and can be [added to any world](#adding-the-script-to-your-world). The
+first world that has it is [Kyiv - Andriivskyi Descent](https://vrchat.com/home/world/wrld_7af96a75-3bf8-4a5a-b30b-e1440121cf1c).
+In other worlds the program still saves pictures and comments, only without the location.
 
-1. Відкрийте World Bugs і VRChat.
-2. Станьте так, щоб помилку було видно, і натисніть F9.
-3. Поверх гри з'явиться поле. Напишіть, що не так, і натисніть Enter. Клавіатура повернеться до гри.
+## Installing
 
-![Поле для коментаря поверх гри](docs/note.png)
+Download `world-bugs.exe` from [Releases](https://github.com/irrational-agent/vrc-world-bugs/releases/latest) and start
+it. It is a single file that needs no installation and no VRChat login.
 
-Якщо коментар поки не потрібен, натисніть Esc. Знімок залишиться у списку, і дописати текст можна буде потім.
+The file has no digital signature, so Windows may show "Windows protected your PC" at the first start. Click **More info**
+and then **Run anyway**.
 
-У шоломі зручніше фотографувати камерою VRChat. Фото, зроблене у світі, який збирає помилки, саме з'явиться у списку. Воно
-показує те, що бачила камера, тому й місце записується за камерою, а не за очима. Якщо фото зроблено, коли програму було
-закрито, вона запропонує додати його під час наступного запуску.
+The program speaks English and Ukrainian. At first it follows the language of Windows, and you can choose another one in
+the settings.
 
-Готове зображення можна додати кнопкою з плюсом або перетягнути на список ліворуч.
+## Reporting a bug
 
-## Що можна зробити зі звітом
+1. Open World Bugs and VRChat.
+2. Stand where the bug can be seen and press F9.
+3. A small window appears over the game. Write what is wrong and press Enter. The keyboard goes back to the game.
 
-- **Показати точку на знімку.** Клацніть там, де помилка. Щоб прибрати позначку, клацніть на ній ще раз.
-- **Додати референси**, тобто фото, за якими видно, як має бути. Натисніть «Додати», перетягніть файли на звіт або
-  вставте зображення через Ctrl+V.
-- **Позначити помилку виправленою.** Звіт перейде до виправлених, але не зникне.
-- **Видалити звіт.** Його тека потрапить до кошика Windows.
+![The comment window over the game](docs/note-en.png)
 
-## Як передати звіти автору світу
+If you do not need a comment yet, press Esc. The picture stays in the list, and you can write the text later.
 
-Кнопка «Вивантажити» збирає звіти в один ZIP-файл. Туди потрапляють ті, які зараз видно у списку. Щоб вибрати лише деякі,
-наведіть вказівник на звіт і поставте прапорець на його знімку.
+In a headset it is easier to take a photo with VRChat's camera. A photo taken in a world that collects bugs appears in
+the list by itself. It shows what the camera saw, so the recorded location is that of the camera and not of your eyes. If
+you took it while the program was closed, the program offers to add it the next time it starts.
 
-В архіві є:
+You can also add a picture with the plus button or drag it onto the list on the left.
 
-- `reports.md` для читання: коментарі, місця та знімки;
-- `reports.json` з тими самими даними для програм;
-- теки `0001`, `0002` і далі зі знімками та референсами.
+## What you can do with a report
 
-Місце камери записано шістьма числами `x y z yaw pitch fov`. Це координати світу в Unity: відстані в метрах, кути у
-градусах, `fov` вертикальний. Коли `yaw` дорівнює 0, камера дивиться вздовж осі Z, а коли 90, то вздовж осі X. Додатний
-`pitch` означає погляд униз. У Unity поворот камери задає `Quaternion.Euler(pitch, yaw, 0)`.
+- **Mark the spot on the picture.** Click where the bug is. Click the mark again to remove it.
+- **Add references**, that is, photos that show how it should look. Click **Add**, drag files onto the report or paste a
+  picture with Ctrl+V.
+- **Mark the bug as fixed.** The report moves to the fixed ones but does not disappear.
+- **Delete the report.** Its folder goes to the Recycle Bin.
 
-## Чому місце може бути невідомим
+## Giving the reports to the author of the world
 
-VRChat не повідомляє іншим програмам, де ви стоїте. Це може зробити лише сам світ: невеликий скрипт у ньому пише ваше
-місце в журнал гри на вашому ПК, а World Bugs читає його звідти. У світах без такого скрипта знімки теж зберігаються, але
-замість місця програма показує причину, чому його немає.
+The **Export** button puts the reports into one ZIP file. It takes the reports that the list shows now. To choose only
+some of them, point at a report and tick the box on its picture.
 
-У лівому нижньому куті видно, чи записується місце зараз:
+The archive has:
 
-- зелена точка означає, що світ передає позицію;
-- помаранчева означає, що світ її не передає;
-- сіра означає, що гру не запущено або ви ще не у світі.
+- `reports.md` for reading: comments, locations and pictures;
+- `reports.json` with the same data for programs;
+- folders `0001`, `0002` and so on with the pictures and references.
 
-У VR кут огляду шолома інший, ніж у вікна гри на моніторі. Тому для знімка клавішею він приблизний, і програма про це
-нагадує.
+The position of the camera is six numbers, `x y z yaw pitch fov`. They are Unity world coordinates: metres for distances,
+degrees for angles, and a vertical `fov`. When `yaw` is 0, the camera looks along the Z axis, and when it is 90, along the
+X axis. A positive `pitch` means looking down. In Unity the rotation of the camera is `Quaternion.Euler(pitch, yaw, 0)`.
 
-## Що програма читає й зберігає
+## Why the location may be unknown
 
-Звіти лежать у теці `.world-bugs` у вашій теці користувача Windows. Програма нікуди їх не надсилає.
+VRChat does not tell other programs where you stand. Only the world itself can do that. The dot in the lower left corner
+shows whether the location is being recorded now:
 
-У журналі VRChat і в фото з гри записано імена людей, які були поруч. Програма бере з журналу лише назву світу, шлях до
-фото й рядки скрипта світу, а з копій зображень прибирає всі приховані дані. Проте на самому знімку можуть бути видні
-інші гравці та імена над ними. Перегляньте знімки, перш ніж комусь їх передати.
+- green: the world shares the location;
+- orange: the world does not share it;
+- grey: the game is not running, or you are not in a world yet.
 
-## Налаштування
+In VR the field of view of the headset differs from that of the game's window on the monitor. So for a picture taken with
+the key it is approximate, and the program reminds you of it.
 
-Кнопка із шестернею відкриває налаштування. Там можна вибрати іншу клавішу, вимкнути поле для коментаря поверх гри й
-вирішити, з яких світів брати фото. Клавіша діє, лише коли вікно VRChat активне, тому в інших програмах вона працює як
-завжди.
+## What the program reads and keeps
 
-Програма говорить українською та англійською. Спочатку вона бере мову Windows: якщо там українська або російська, вікно
-буде українським, а з будь-якою іншою мовою англійським. У налаштуваннях можна вибрати мову самостійно. Нею ж програма
-пише й файл `reports.md` в архіві зі звітами.
+Reports are kept in the folder `.world-bugs` in your Windows user folder. The program does not send them anywhere.
 
-## Встановлення
+VRChat's log and its photos contain the names of people who were nearby. From the log the program takes only the name of
+the world, the path to the photo and the lines of the world's script, and it removes all hidden data from its copies of the
+pictures. Still, other players and the names above them may be visible in the picture itself. Look through the pictures
+before you give them to anyone.
 
-Потрібен [Rust](https://rustup.rs). У теці проекту виконайте:
+## Settings
+
+The gear button opens the settings. There you can choose another key, turn off the comment window over the game, choose
+from which worlds photos are taken, and change the language. The key works only while VRChat's window is active, so it does
+its usual job in other programs.
+
+## Adding the script to your world
+
+1. Copy [`world/WorldBugsPose.cs`](world/WorldBugsPose.cs) into the `Assets` folder of the world's project. Unity has to
+   create an UdonSharp Program Asset for it.
+2. Add an empty object to the scene and put `WorldBugsPose` on it.
+3. Before every upload write a date or a version number into the field **World Version**. It goes into every report.
+4. Say in the description of the world that it writes the player's position into the log on their PC.
+
+The script sends nothing over the network. Four times a second it checks whether the view has changed, and only then
+writes a line of about 150 characters. An hour of constant movement adds about 2 MB to the log. On Android and iOS the
+script does nothing, because the program cannot read the log from there.
+
+The format of the lines is described in [docs/log-format.md](docs/log-format.md).
+
+## For developers
+
+You need [Rust](https://rustup.rs). This installs the program from the code and adds it to the Start menu:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
 
-Програма з'явиться в меню «Пуск» під назвою World Bugs.
+`cargo test` checks the program without the game. The window tests leave pictures in `target/ui`.
 
-## Як додати запис місця до свого світу
-
-1. Скопіюйте `world/WorldBugsPose.cs` у теку `Assets` проекту світу. Unity має створити для нього UdonSharp Program Asset.
-2. Додайте на сцену порожній об'єкт і повісьте на нього `WorldBugsPose`.
-3. Перед кожним завантаженням світу вписуйте в поле `World Version` дату або номер версії. Вони потраплять у кожен звіт.
-4. Напишіть в описі світу, що він записує місце гравця в журнал на його ПК.
-
-Скрипт нічого не передає мережею. Чотири рази на секунду він дивиться, чи змінився погляд, і лише тоді пише рядок
-завдовжки близько 150 символів. За годину безперервного руху журнал збільшується приблизно на 2 МБ. На Android і iOS
-скрипт не працює, бо програма звідти журнал не прочитає.
-
-Формат рядків описано в [docs/log-format.md](docs/log-format.md).
-
-## Для розробки
-
-`cargo test` перевіряє програму без гри. Тести вікна лишають знімки в `target/ui`.
-
-Щоб спробувати клавішу без VRChat, запустіть несправжню гру:
+To try the key without VRChat, start a stand-in for the game:
 
 ```powershell
 cargo build --bins --examples
@@ -118,7 +125,8 @@ Start-Process target\debug\examples\fake_game.exe
 Start-Process target\debug\world-bugs.exe
 ```
 
-У її вікні F9 робить знімок, а P замінює кнопку камери VRChat.
+In its window F9 takes a picture, and P stands for the button of VRChat's camera.
 
-Як могли б надсилати звіти інші відвідувачі світу, описано в [docs/visitors-proposal.md](docs/visitors-proposal.md). Це
-пропозиція, нічого з неї ще не зроблено.
+---
+
+World Bugs is not affiliated with VRChat Inc.
