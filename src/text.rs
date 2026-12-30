@@ -1,6 +1,7 @@
 //! Ukrainian wording shared by the window and the export.
 
-use crate::store::NoPose;
+use crate::pose::Lens;
+use crate::store::{NoPose, Report, Source};
 
 pub fn no_pose(reason: Option<NoPose>) -> &'static str {
     match reason {
@@ -8,6 +9,18 @@ pub fn no_pose(reason: Option<NoPose>) -> &'static str {
         Some(NoPose::NewerFormat) => "світ передає позицію в новішому форматі, оновіть програму",
         Some(NoPose::NothingThen) => "світ не передав позицію в той момент",
         Some(NoPose::NotInLog) | None => "у журналі гри немає цього моменту",
+    }
+}
+
+/// What to keep in mind about a pose that may differ from the picture.
+pub fn pose_note(report: &Report) -> Option<&'static str> {
+    let pose = report.pose.as_ref()?;
+    if pose.lens == Lens::Screen && report.source == Source::Photo {
+        Some("Світ не передав місце камери гри, тому це місце очей. Кадр може відрізнятися.")
+    } else if !pose.fov_exact {
+        Some("Знято у VR, тому кут огляду може не збігатися з кадром.")
+    } else {
+        None
     }
 }
 
@@ -54,6 +67,20 @@ mod tests {
     fn plurals() {
         let forms: Vec<_> = [1, 2, 5, 11, 12, 21, 22, 111].map(|n| plural(n, "звіт", "звіти", "звітів")).into();
         assert_eq!(forms.join(" "), "звіт звіти звітів звітів звітів звіт звіти звітів");
+    }
+
+    #[test]
+    fn a_place_says_what_is_not_exact_about_it() {
+        use crate::store::tests::{draft, picture};
+        let dir = tempfile::tempdir().unwrap();
+        let store = crate::store::Store::open(dir.path(), false).unwrap();
+        let mut report = store.create(draft(), &picture(1)).unwrap();
+        assert_eq!(pose_note(&report), None);
+        report.pose.as_mut().unwrap().fov_exact = false;
+        assert!(pose_note(&report).unwrap().contains("VR"));
+        // The headset has nothing to do with a photo.
+        report.source = Source::Photo;
+        assert!(pose_note(&report).unwrap().contains("місце очей"));
     }
 
     #[test]

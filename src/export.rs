@@ -96,8 +96,8 @@ fn summary(reports: &[Report]) -> String {
                 if pose.camera.roll.abs() >= 0.5 {
                     let _ = writeln!(out, "- Нахил камери убік (roll): {:.1}°", pose.camera.roll);
                 }
-                if !pose.fov_exact {
-                    let _ = writeln!(out, "- Знімок зроблено у VR, тому fov може не збігатися з кадром.");
+                if let Some(words) = text::pose_note(report) {
+                    let _ = writeln!(out, "- {words}");
                 }
                 let p = pose.player;
                 let _ = writeln!(out, "- Ноги гравця `x y z`: `{:.3} {:.3} {:.3}`", p.x, p.y, p.z);

@@ -11,7 +11,7 @@ use super::theme::*;
 use super::widgets::{cover, icon_button, paint_mark, secondary};
 use super::{App, Comment, open};
 use crate::pose::{Lens, Pose};
-use crate::store::{Mark, Report, Source, Status};
+use crate::store::{Mark, Report, Status};
 use crate::text;
 
 const SHOT_SIDE: u32 = 2048;
@@ -193,10 +193,8 @@ fn place(ui: &mut Ui, report: &Report) {
         }
     });
     let mut note = |text: &str| ui.label(RichText::new(text).size(13.0).color(FAINT));
-    if pose.lens == Lens::Screen && report.source == Source::Photo {
-        note("Камера гри вже була закрита, тому це місце очей, а не камери.");
-    } else if !pose.fov_exact {
-        note("Знято у VR, тому кут огляду може не збігатися з кадром.");
+    if let Some(words) = text::pose_note(report) {
+        note(words);
     }
     if let Some(version) = report.world.as_ref().and_then(|w| w.version.as_ref()) {
         note(&format!("Версія світу: {version}"));
