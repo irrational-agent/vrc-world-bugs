@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="{{language}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1a1c20">
+<!-- The page is dark already, and Dark Reader would only spoil its colours. -->
+<meta name="darkreader-lock">
+<meta name="description" content="Tell the author of a VRChat world what is wrong in it or what you would like to have there.">
+<title
+	data-uk="Помилки й побажання для автора світу · World Bugs"
+	data-en="Bugs and suggestions for the author of a world · World Bugs"
+>World Bugs</title>
+<link rel="icon" href="data:image/svg+xml,{{iconAddress}}">
+<style nonce="{{nonce}}">
+{{style}}
+</style>
+</head>
+<body>
+
+<header class="top">
+	<p class="brand">{{icon}} World Bugs</p>
+	<div class="languages" role="group" aria-label="Мова, language">
+		<button type="button" value="uk" lang="uk">Українська</button>
+		<button type="button" value="en" lang="en">English</button>
+	</div>
+</header>
+
+<div class="columns">
+<main>
+	<h1>
+		<span class="uk">Помітили помилку чи&nbsp;маєте побажання?</span>
+		<span class="en">Found a bug or have a&nbsp;suggestion?</span>
+	</h1>
+	<p class="lead" id="lead">
+		<span class="uk">Напишіть про це автору світу. Реєструватися не потрібно.</span>
+		<span class="en">Write to the author of the world. You do not need an account.</span>
+	</p>
+
+	<noscript>
+		<p class="note">
+			<span class="uk">Щоб надіслати повідомлення, увімкніть у браузері JavaScript.</span>
+			<span class="en">To send a message, turn on JavaScript in your browser.</span>
+		</p>
+	</noscript>
+
+	<section id="closed" class="note" hidden>
+		<h2>
+			<span class="uk">Поки що писати можуть не всі</span>
+			<span class="en">Not everybody can write yet</span>
+		</h2>
+		<p class="uk">
+			Автор світу ще не відкрив цю сторінку для повідомлень від усіх охочих. Коли він це зробить, тут з'явиться
+			поле для тексту. Завітайте, будь ласка, пізніше.
+		</p>
+		<p class="en">
+			The author of the world has not opened this page for messages from everybody. When that happens, a field for
+			your text will appear here. Please come back later.
+		</p>
+	</section>
+
+	<form id="form" novalidate hidden>
+		<fieldset id="fields">
+			<div class="field">
+				<label for="world"><span class="uk">Світ</span><span class="en">World</span></label>
+				<select id="world"></select>
+				<p id="only-world"></p>
+			</div>
+
+			<div class="field">
+				<label for="text">
+					<span class="uk">Що не так або чого бракує</span>
+					<span class="en">What is wrong or what is missing</span>
+				</label>
+				<p class="hint" id="text-hint">
+					<span class="uk">Якщо йдеться про певне місце у світі, опишіть, де воно.</span>
+					<span class="en">If it is about a certain place in the world, describe where it is.</span>
+				</p>
+				<textarea id="text" rows="6" aria-describedby="text-hint"></textarea>
+			</div>
+
+			<div class="field" role="group" aria-labelledby="pictures-label">
+				<p class="label" id="pictures-label">
+					<span class="uk">Зображення</span>
+					<span class="en">Pictures</span>
+				</p>
+				<p class="hint">
+					<span class="uk">Необов'язково, до 12.</span>
+					<span class="en">Optional, up to 12.</span>
+				</p>
+				<div class="drop">
+					<ul id="pictures" class="pictures"></ul>
+					<div class="choose">
+						<button type="button" id="choose">
+							<span class="uk">Вибрати зображення</span>
+							<span class="en">Choose pictures</span>
+						</button>
+						<p class="hint with-mouse">
+							<span class="uk">Їх можна також перетягнути сюди або вставити через Ctrl+V.</span>
+							<span class="en">You can also drag them here or paste them with Ctrl+V.</span>
+						</p>
+					</div>
+					<input type="file" id="files" accept="image/*" multiple hidden>
+				</div>
+				<div id="picture-note" class="problem" role="status"></div>
+			</div>
+
+			<div class="field terms">
+				<div id="terms">
+					<p class="uk">
+						Текст, зображення й час надсилання отримає автор світу. Імені та електронної пошти ця сторінка
+						не питає.
+					</p>
+					<p class="uk">
+						Не пишіть у тексті особистих даних. Перегляньте зображення: на них може бути видно інших гравців
+						та їхні імена. Приховані дані, які записує у файл камера чи гра, сторінка прибирає сама.
+					</p>
+					<p class="uk">
+						Повідомлення можна видалити на цій самій сторінці в тому самому браузері. Коли автор позначить,
+						що все виправлено, воно пробуде на сервері ще пів року, а потім зникне.
+					</p>
+					<p class="en">
+						The author of the world will get the text, the pictures and the time of sending. This page does
+						not ask for your name or e-mail.
+					</p>
+					<p class="en">
+						Do not write personal data in the text. Look through the pictures, because other players and
+						their names may be visible there. The page itself removes the hidden data that a camera or a
+						game writes into the file.
+					</p>
+					<p class="en">
+						You can delete the message on this page in the same browser. After the author marks it as fixed,
+						it stays on the server for half a year and is then deleted.
+					</p>
+				</div>
+				<label class="agree">
+					<input type="checkbox" id="agree" aria-describedby="terms">
+					<span>
+						<span class="uk">Погоджуюся надіслати це автору світу</span>
+						<span class="en">I agree to send this to the author of the world</span>
+					</span>
+				</label>
+			</div>
+
+			<button id="send" class="main">
+				<span class="uk">Надіслати</span>
+				<span class="en">Send</span>
+			</button>
+		</fieldset>
+	</form>
+	<div id="state" role="status"></div>
+
+	<section id="mine" hidden>
+		<h2 id="mine-title" tabindex="-1">
+			<span class="uk">Ваші повідомлення</span>
+			<span class="en">Your messages</span>
+		</h2>
+		<p class="hint">
+			<span class="uk">
+				Цей список видно лише в цьому браузері. Якщо очистити його дані, видалити повідомлення тут уже не вийде.
+			</span>
+			<span class="en">
+				You can see this list only in this browser. If you clear its data, you can no longer delete the messages
+				here.
+			</span>
+		</p>
+		<div id="mine-state" role="status"></div>
+		<ul id="messages" class="messages"></ul>
+	</section>
+</main>
+
+<aside>
+	<h2>
+		<span class="uk">Програма для Windows</span>
+		<span class="en">A program for Windows</span>
+	</h2>
+	<p>
+		<span class="uk">
+			World Bugs дає змогу зробити те саме, не виходячи з гри. Ви натискаєте F9 і дописуєте кілька слів, а
+			програма зберігає знімок і записує точне місце, де ви стояли.
+		</span>
+		<span class="en">
+			With World Bugs you can do the same without leaving the game. You press F9 and add a few words, and the
+			program saves a picture and the exact place where you stood.
+		</span>
+	</p>
+	<p class="links">
+		<a href="/download">
+			<span class="uk">Завантажити програму</span>
+			<span class="en">Download the program</span>
+		</a>
+		<a href="https://github.com/irrational-agent/vrc-world-bugs" target="_blank" rel="noopener">
+			<span class="uk">Опис і код на GitHub</span>
+			<span class="en">Description and code on GitHub</span>
+		</a>
+	</p>
+	<p class="hint">
+		<span class="uk">
+			Файл не має цифрового підпису, тому Windows може показати попередження. Натисніть у ньому «Докладніше», а
+			потім «Виконати в будь-якому разі».
+		</span>
+		<span class="en">
+			The file has no digital signature, so Windows may show a warning. Click “More info” in it and then “Run
+			anyway”.
+		</span>
+	</p>
+</aside>
+</div>
+
+<footer>
+	<span class="uk">World Bugs не пов'язана з компанією VRChat Inc.</span>
+	<span class="en">World Bugs is not affiliated with VRChat Inc.</span>
+</footer>
+
+<dialog id="viewer">
+	<img alt="">
+	<button type="button">
+		<span class="uk">Закрити</span>
+		<span class="en">Close</span>
+	</button>
+</dialog>
+
+<script type="application/json" id="start">{{start}}</script>
+<script type="module" nonce="{{nonce}}">
+{{script}}
+</script>
+</body>
+</html>

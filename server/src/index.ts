@@ -1,5 +1,6 @@
 import { type Env, type Key, Refusal, json } from "./common.ts";
 import { introduce, keyOf } from "./keys.ts";
+import { page } from "./page.ts";
 import * as reports from "./reports.ts";
 
 const PROJECT = "https://github.com/irrational-agent/vrc-world-bugs";
@@ -25,7 +26,7 @@ async function answer(request: Request, env: Env): Promise<Response> {
 	const url = new URL(request.url);
 	const route = `${request.method === "HEAD" ? "GET" : request.method} ${url.pathname}`;
 	// Short addresses for banners in worlds.
-	if (route === "GET /") return Response.redirect(PROJECT, 302);
+	if (route === "GET /") return page(request, env);
 	if (route === "GET /download") return Response.redirect(`${PROJECT}/releases/latest/download/world-bugs.exe`, 302);
 	if (route === "POST /api/keys") return introduce(request, env);
 	if (!url.pathname.startsWith("/api/")) throw new Refusal(404, "unknown_address");

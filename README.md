@@ -45,6 +45,9 @@ You can also add a picture with the plus button or drag it onto the list on the 
 If you want to suggest something or say what you do not like, you need no picture. Click the button with a message above
 the list and write. You can add your own pictures too, if they help.
 
+If the author of the world takes messages from everybody, you can also write without the program, from a phone for
+example, at [bugs.irrational-agent.dev](https://bugs.irrational-agent.dev).
+
 ## What you can do with a report
 
 - **Mark the spot on the picture.** Click where the bug is. Click the mark again to remove it.

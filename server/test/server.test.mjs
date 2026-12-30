@@ -205,9 +205,47 @@ test("nothing is taken in when the storage is nearly full", async () => {
 	assert.equal((await ask("f", "PUT", `${path}/shot.jpg`, picture("s"))).status, 200);
 });
 
-test("short addresses lead to the project", async () => {
-	const home = await ask(null, "GET", "/");
-	assert.deepEqual([home.status, home.headers.get("Location")], [302, "https://github.com/irrational-agent/vrc-world-bugs"]);
+test("the start page comes whole in one answer, and only its own script may run", async () => {
+	const open = async (language, method = "GET") => {
+		const answer = await fetch(`http://localhost:${PORT}/`, { method, headers: { "Accept-Language": language } });
+		return { status: answer.status, headers: answer.headers, html: await answer.text() };
+	};
+	const start = (html) => JSON.parse(/<script type="application\/json" id="start">(.*?)<\/script>/s.exec(html)[1]);
+	const kyiv = { id: WORLD, name: "Kyiv - Andriivskyi Descent" };
+
+	sql("UPDATE settings SET value = 0 WHERE name = 'open'");
+	const { status, headers, html } = await open("uk-UA,uk;q=0.9,en;q=0.8");
+	assert.equal(status, 200);
+	assert.equal(headers.get("Content-Type"), "text/html; charset=utf-8");
+	assert.equal(headers.get("X-Content-Type-Options"), "nosniff");
+	assert.equal(headers.get("Referrer-Policy"), "no-referrer");
+	assert.equal(headers.get("Set-Cookie"), null);
+	const policy = headers.get("Content-Security-Policy");
+	assert.match(policy, /default-src 'none'.*frame-ancestors 'none'/);
+	assert.doesNotMatch(policy, /unsafe|\*|https?:/);
+	const [, nonce] = /script-src 'nonce-([\w-]+)'/.exec(policy);
+	assert.ok(html.includes(`<script type="module" nonce="${nonce}">`) && html.includes(`<style nonce="${nonce}">`));
+	assert.ok(!(await open("uk")).html.includes(nonce), "every answer has a nonce of its own");
+	assert.doesNotMatch(html, /\{\{/);
+	const links = [...html.matchAll(/ (?:src|href)="([^"]*)"/g)].map(([, address]) => address).filter((a) => !a.startsWith("data:"));
+	assert.deepEqual(links, ["/download", "https://github.com/irrational-agent/vrc-world-bugs"]);
+	assert.deepEqual(start(html), { worlds: [kyiv], open: false });
+
+	const language = async (first) => /<html lang="(\w+)">/.exec((await open(first)).html)[1];
+	assert.deepEqual([await language("uk"), await language("ru-RU,en;q=0.5")], ["uk", "uk"]);
+	assert.deepEqual([await language("en-US,uk;q=0.9"), await language("pl"), await language("")], ["en", "en", "en"]);
+
+	sql(`UPDATE settings SET value = 1 WHERE name = 'open'; INSERT INTO worlds VALUES ('wrld_2', '</script><b>$&')`);
+	assert.deepEqual(start((await open("uk")).html), { worlds: [{ id: "wrld_2", name: "</script><b>$&" }, kyiv], open: true });
+	sql("DELETE FROM worlds WHERE id = 'wrld_2'");
+
+	const head = await open("uk", "HEAD");
+	assert.deepEqual([head.status, head.html], [200, ""]);
+	assert.match(head.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
+	assert.equal((await ask(null, "POST", "/")).status, 404);
+});
+
+test("a short address leads to the program", async () => {
 	assert.equal((await ask(null, "HEAD", "/download")).status, 302);
 	assert.match((await ask(null, "GET", "/download")).headers.get("Location"), /world-bugs\.exe$/);
 });

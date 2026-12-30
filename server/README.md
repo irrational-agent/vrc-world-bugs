@@ -1,12 +1,12 @@
 # The server for the reports
 
-It receives reports from World Bugs, keeps them for the author of the world, and tells the senders which bugs are fixed.
-It is a Cloudflare Worker with a D1 database for the texts and a private R2 bucket for the pictures. The free plan of
-Cloudflare is enough for it.
+It receives reports from World Bugs and from the page [bugs.irrational-agent.dev](https://bugs.irrational-agent.dev), keeps
+them for the author of the world, and tells the senders which bugs are fixed. It is a Cloudflare Worker with a D1 database
+for the texts and a private R2 bucket for the pictures. The free plan of Cloudflare is enough for it.
 
 ## Who can do what
 
-Every installed program has a key of its own. The server keeps only a hash of the key.
+Every installed program and every browser has a key of its own. The server keeps only a hash of the key.
 
 | Role | How it gets the key | What it can do |
 |---|---|---|
