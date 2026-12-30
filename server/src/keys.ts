@@ -3,15 +3,15 @@ import { type Env, type Key, Refusal, digest, isOpen, json, smallJson } from "./
 const DAY = 86_400_000;
 /** Even a flood from many addresses stops here until the next day. */
 const NEW_KEYS_A_DAY = 200;
-/** The version of the text that the person has agreed to. It changes together with the text in the program. */
-const AGREEMENT = 1;
+/** Versions of the text that the person has agreed to. The first one is in program 0.2.0. */
+const AGREEMENTS = [1, 2];
 
 /** A program introduces itself after its owner has agreed to send reports, and gets a key of its own. */
 export async function introduce(request: Request, env: Env): Promise<Response> {
 	const address = request.headers.get("CF-Connecting-IP") ?? "local";
 	if (!(await env.NEWCOMERS.limit({ key: address })).success) throw new Refusal(429, "too_many");
 	const { agreed } = await smallJson(request, 1000);
-	if (agreed !== AGREEMENT) throw new Refusal(400, "not_agreed");
+	if (!AGREEMENTS.includes(agreed as number)) throw new Refusal(400, "not_agreed");
 	if (!(await isOpen(env))) throw new Refusal(403, "closed");
 	const now = Date.now();
 	const fresh = await env.DB.prepare("SELECT COUNT(*) AS n FROM keys WHERE role = 'visitor' AND created_at > ?")

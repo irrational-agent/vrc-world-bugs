@@ -41,7 +41,7 @@ async function answer(request: Request, env: Env): Promise<Response> {
 		if (request.method === "GET") return reports.getFile(env, key, id, file);
 	} else {
 		if (request.method === "PUT") return reports.put(request, env, key, id);
-		if (request.method === "PATCH") return reports.setStatus(request, env, key, id);
+		if (request.method === "PATCH") return reports.change(request, env, key, id);
 		if (request.method === "DELETE") return reports.remove(env, key, id);
 	}
 	throw new Refusal(405, "unknown_method");

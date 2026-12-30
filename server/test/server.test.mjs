@@ -99,6 +99,39 @@ test("a report goes from the sender to the author and back", async () => {
 	assert.deepEqual((await ask("f", "GET", `/api/reports?after=${news.revision}`)).body.reports, []);
 });
 
+test("the author answers, and the sender sees it", async () => {
+	const path = `/api/reports/${id("b")}`;
+	await ask("f", "PUT", path, report(id("b"), {}, { source: "text", shot: null }));
+	const { revision } = (await ask("f", "GET", "/api/reports")).body;
+	const news = async () => {
+		const { reports } = (await ask("f", "GET", `/api/reports?after=${revision}`)).body;
+		return reports.map(({ report, status, answer }) => [report.status, status, answer?.text ?? null]);
+	};
+	assert.equal((await ask("f", "PATCH", path, { answer: "Сам собі" })).body.error, "only_author");
+	assert.equal((await ask("f", "PATCH", path, { status: "declined" })).body.error, "only_author");
+	assert.equal((await ask("g", "PATCH", path, { status: "open" })).body.error, "unknown_report");
+	assert.equal((await ask("a", "PATCH", path, { answer: "x".repeat(4001) })).body.error, "bad_answer");
+	assert.equal((await ask("a", "PATCH", path, { status: "gone" })).body.error, "bad_status");
+	assert.equal((await ask("a", "PATCH", path, { status: null, answer: "" })).status, 200);
+	assert.deepEqual(await news(), [], "nothing has changed yet");
+
+	assert.equal((await ask("a", "PATCH", path, { answer: " Дивлюся \n" })).status, 200);
+	assert.deepEqual(await news(), [["open", "open", "Дивлюся"]]);
+	// Program 0.2.0 would stumble over an unknown status, so its field says "fixed".
+	assert.equal((await ask("a", "PATCH", path, { status: "declined", answer: "Так і було" })).status, 200);
+	assert.deepEqual(await news(), [["fixed", "declined", "Так і було"]]);
+
+	// A later text of the sender changes neither, and an answer cannot be smuggled in with it.
+	await ask("f", "PUT", path, report(id("b"), {}, { source: "text", shot: null, comment: "Інше", answer: "Моя" }));
+	assert.deepEqual(await news(), [["fixed", "declined", "Так і було"]]);
+	assert.equal((await ask("f", "PATCH", path, { status: "open" })).status, 200);
+	assert.deepEqual(await news(), [["open", "open", "Так і було"]]);
+	const [{ answer }] = (await ask("f", "GET", `/api/reports?after=${revision}`)).body.reports;
+	assert.ok(Math.abs(Date.now() - answer.at) < 60_000);
+	assert.equal((await ask("a", "PATCH", path, { answer: "" })).status, 200);
+	assert.deepEqual(await news(), [["open", "open", null]]);
+});
+
 test("a picture that was replaced or removed does not stay", async () => {
 	const path = `/api/reports/${id("2")}`;
 	const first = { "shot.jpg": picture("s"), "ref-1.png": picture("r"), "ref-2.png": picture("q") };
@@ -176,7 +209,7 @@ test("visitors can send only while the author has opened the server to everybody
 	assert.equal((await ask("v", "GET", "/api/me")).body.open, false);
 	sql("UPDATE settings SET value = 1 WHERE name = 'open'");
 	assert.equal((await ask(null, "POST", "/api/keys", {})).body.error, "not_agreed");
-	const made = await ask(null, "POST", "/api/keys", { agreed: 1 });
+	const made = await ask(null, "POST", "/api/keys", { agreed: 2 });
 	assert.match(made.body.key, /^wb_[\w-]{43}$/);
 	const headers = { Authorization: `Bearer ${made.body.key}` };
 	const me = await (await fetch(`http://localhost:${PORT}/api/me`, { headers })).json();
@@ -228,7 +261,7 @@ test("the start page comes whole in one answer, and only its own script may run"
 	assert.ok(!(await open("uk")).html.includes(nonce), "every answer has a nonce of its own");
 	assert.doesNotMatch(html, /\{\{/);
 	const links = [...html.matchAll(/ (?:src|href)="([^"]*)"/g)].map(([, address]) => address).filter((a) => !a.startsWith("data:"));
-	assert.deepEqual(links, ["/download", "https://github.com/irrational-agent/vrc-world-bugs"]);
+	assert.deepEqual(links, ["#mine", "/download", "https://github.com/irrational-agent/vrc-world-bugs"]);
 	assert.deepEqual(start(html), { worlds: [kyiv], open: false });
 
 	const language = async (first) => /<html lang="(\w+)">/.exec((await open(first)).html)[1];

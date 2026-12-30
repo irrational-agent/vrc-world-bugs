@@ -2,15 +2,23 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 
 const HELP = `node inbox.mjs <command>
 
-  list [--all]            show the open reports, or the fixed ones too
-  pull <folder> [--all]   download them: reports.md for reading, reports.json for programs, a folder for every report
-  fixed <report>...       mark bugs as fixed. The one who sent a report sees it in the program
-  open <report>...        open them again
+  list [--all]              show the open reports, or the closed ones too
+  pull <folder> [--all]     download them: reports.md for reading, reports.json for programs, a folder for every report
+  fixed <report>...         mark bugs as fixed
+  declined <report>...      close reports without a change. Say why with --answer
+  open <report>...          open them again
+  answer <report>...        only answer
 
-A report is named by the beginning of its id, as "list" shows it.`;
+  --answer <text>           with the four commands above: write this to the one who sent the report
+  --answer-file <file>      the same, but the text comes from a file in UTF-8
+
+A report is named by the beginning of its id, as "list" shows it. The one who sent it sees the status and the answer in the
+program or on the page, wherever it was sent from. Answer in the language of the report. A new answer replaces the old one,
+and an empty one removes it.`;
 
 const SERVER = process.env.WORLD_BUGS_SERVER ?? "https://bugs.irrational-agent.dev";
 const home = process.env.WORLD_BUGS_HOME ?? join(homedir(), ".world-bugs");
@@ -61,9 +69,11 @@ function print(items) {
 	if (items.length === 0) console.log("No reports");
 	for (const item of items) {
 		const { report } = item;
-		console.log(`${short(item)}  ${report.status}  ${report.taken_at.slice(0, 16)}  ${sender(item)} #${report.number}`);
+		console.log(`${short(item)}  ${item.status}  ${report.taken_at.slice(0, 16)}  ${sender(item)} #${report.number}`);
 		console.log(`          ${report.comment.replaceAll("\n", "\n          ")}`);
-		console.log(`          camera ${camera(item)}  world version ${report.world.version ?? "unknown"}\n`);
+		console.log(`          camera ${camera(item)}  world version ${report.world.version ?? "unknown"}`);
+		if (item.answer) console.log(`          answer: ${item.answer.text.replaceAll("\n", "\n          ")}`);
+		console.log();
 	}
 }
 
@@ -75,12 +85,13 @@ function describe(item) {
 		`## ${short(item)}: ${report.comment.split("\n")[0]}`,
 		"",
 		report.comment.includes("\n") ? `${report.comment}\n` : null,
-		`- Status: ${report.status}`,
+		`- Status: ${item.status}`,
 		`- From: ${sender(item)}, their report #${report.number}, ${report.taken_at}`,
 		`- World version: ${report.world.version ?? "unknown"}`,
 		`- Camera, x y z yaw pitch fov: ${camera(item)}`,
 		report.pose && !report.pose.fov_exact ? "- The field of view is approximate: the visitor was in a headset" : null,
 		marks ? `- Marks on the picture, from the left and from the top: ${marks}` : null,
+		item.answer ? `- Answer: ${item.answer.text.replaceAll("\n", "\n  ")}` : null,
 		"",
 		...files.map((name) => `![${name}](${short(item)}/${name})`),
 		"",
@@ -108,24 +119,33 @@ async function pull(folder, items) {
 	console.log(`${items.length} reports are in ${resolve(folder)}`);
 }
 
-async function mark(names, status) {
+async function mark(names, change) {
 	const items = await all();
 	const chosen = names.map((name) => {
 		const fitting = items.filter((item) => name.length >= 4 && item.report.id.startsWith(name));
 		return fitting.length === 1 ? fitting[0] : stop(`"${name}" fits ${fitting.length} reports`);
 	});
 	for (const item of chosen) {
-		await ask("PATCH", `/api/reports/${item.report.id}`, { status });
-		console.log(`${short(item)} ${status}: ${item.report.comment.split("\n")[0]}`);
+		await ask("PATCH", `/api/reports/${item.report.id}`, change);
+		const done = [change.status, change.answer === undefined ? null : "answered"].filter(Boolean).join(", ");
+		console.log(`${short(item)} ${done}: ${item.report.comment.split("\n")[0]}`);
 	}
 }
 
-const words = process.argv.slice(2).filter((word) => word !== "--all");
-const every = process.argv.includes("--all");
-const wanted = async () => (await all()).filter((item) => every || item.report.status === "open");
-const [command, ...rest] = words;
+function options() {
+	try {
+		const kinds = { all: { type: "boolean" }, answer: { type: "string" }, "answer-file": { type: "string" } };
+		return parseArgs({ options: kinds, allowPositionals: true });
+	} catch (error) {
+		return stop(`${error.message}\n\n${HELP}`);
+	}
+}
+
+const { values, positionals: [command, ...rest] } = options();
+const answer = values["answer-file"] === undefined ? values.answer : readFileSync(values["answer-file"], "utf8");
+const wanted = async () => (await all()).filter((item) => values.all || item.status === "open");
 if (command === "list") print(await wanted());
 else if (command === "pull" && rest.length === 1) await pull(rest[0], await wanted());
-else if (command === "fixed" && rest.length > 0) await mark(rest, "fixed");
-else if (command === "open" && rest.length > 0) await mark(rest, "open");
+else if (["fixed", "declined", "open"].includes(command) && rest.length > 0) await mark(rest, { status: command, answer });
+else if (command === "answer" && rest.length > 0 && answer !== undefined) await mark(rest, { answer });
 else stop(HELP);

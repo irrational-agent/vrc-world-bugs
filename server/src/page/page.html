@@ -38,6 +38,8 @@
 		<span class="en">Write to the author of the world. You do not need an account.</span>
 	</p>
 
+	<p id="news" hidden><a href="#mine"></a></p>
+
 	<noscript>
 		<p class="note">
 			<span class="uk">Щоб надіслати повідомлення, увімкніть у браузері JavaScript.</span>
@@ -109,20 +111,22 @@
 			<div class="field terms">
 				<div id="terms">
 					<p class="uk">
-						Текст, зображення й час надсилання отримає автор світу. Імені та електронної пошти ця сторінка
-						не питає.
+						Текст, зображення й час надсилання отримає автор світу. Читати повідомлення й відповідати на них
+						йому допомагає Claude, модель штучного інтелекту. Імені та електронної пошти ця сторінка не питає.
 					</p>
 					<p class="uk">
 						Не пишіть у тексті особистих даних. Перегляньте зображення: на них може бути видно інших гравців
 						та їхні імена. Приховані дані, які записує у файл камера чи гра, сторінка прибирає сама.
 					</p>
 					<p class="uk">
-						Повідомлення можна видалити на цій самій сторінці в тому самому браузері. Коли автор позначить,
-						що все виправлено, воно пробуде на сервері ще пів року, а потім зникне.
+						На цій самій сторінці в тому самому браузері можна побачити відповідь і видалити повідомлення.
+						Коли автор позначить його виправленим або відхиленим, воно пробуде на сервері ще пів року, а потім
+						зникне.
 					</p>
 					<p class="en">
-						The author of the world will get the text, the pictures and the time of sending. This page does
-						not ask for your name or e-mail.
+						The author of the world will get the text, the pictures and the time of sending. Claude, an AI
+						model, helps the author to read the messages and to answer them. This page does not ask for your
+						name or e-mail.
 					</p>
 					<p class="en">
 						Do not write personal data in the text. Look through the pictures, because other players and
@@ -130,8 +134,8 @@
 						game writes into the file.
 					</p>
 					<p class="en">
-						You can delete the message on this page in the same browser. After the author marks it as fixed,
-						it stays on the server for half a year and is then deleted.
+						You can see the answer and delete the message on this page in the same browser. After the author
+						marks it as fixed or declined, it stays on the server for half a year and is then deleted.
 					</p>
 				</div>
 				<label class="agree">
@@ -158,11 +162,12 @@
 		</h2>
 		<p class="hint">
 			<span class="uk">
-				Цей список видно лише в цьому браузері. Якщо очистити його дані, видалити повідомлення тут уже не вийде.
+				Відповіді автора з'являються тут. Цей список видно лише в цьому браузері. Якщо очистити його дані, ви
+				вже не побачите відповідей і не зможете видалити повідомлення.
 			</span>
 			<span class="en">
-				You can see this list only in this browser. If you clear its data, you can no longer delete the messages
-				here.
+				Answers of the author appear here. You can see this list only in this browser. If you clear its data, you
+				can no longer see the answers or delete the messages.
 			</span>
 		</p>
 		<div id="mine-state" role="status"></div>

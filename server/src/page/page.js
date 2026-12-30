@@ -4,7 +4,7 @@ const PICTURES = 12;
 const LONGEST_SIDE = 3840;
 const LONGEST_TEXT = 10_000;
 /** The version of the text above the checkbox. The server knows it too. */
-const AGREEMENT = 1;
+const AGREEMENT = 2;
 
 const { worlds, open } = JSON.parse(find("start").textContent);
 const page = document.documentElement;
@@ -412,7 +412,15 @@ form.addEventListener("submit", async (event) => {
 		pictures = [];
 		showPictures();
 		find("picture-note").replaceChildren();
-		say(state, "success", tr("Повідомлення надіслано. Дякуємо!", "Your message has been sent. Thank you!"));
+		say(
+			state,
+			"success",
+			tr("Повідомлення надіслано. Дякуємо!", "Your message has been sent. Thank you!"),
+			tr(
+				"Відповідь з'явиться нижче. Щоб її побачити, відкрийте потім цю сторінку в цьому самому браузері.",
+				"The answer will appear below. To see it, open this page later in the same browser.",
+			),
+		);
 		showMessages();
 	} catch (error) {
 		const kept = tr("Усе, що ви додали, лишилося на сторінці.", "Everything you have added is still on the page.");
@@ -472,19 +480,40 @@ async function showMessages() {
 	found.sort((a, b) => Date.parse(b.report.taken_at) - Date.parse(a.report.taken_at));
 	find("messages").replaceChildren(...found.map(message));
 	find("mine").hidden = found.length === 0;
+	showNews(found.map(({ answer }) => answer?.at ?? 0));
 }
 
-function message({ report, files }) {
+/** The list stands below the form, so the top of the page says that there is something new in it. */
+function showNews(times) {
+	const fresh = times.filter((at) => at > (recall("seen") ?? 0)).length;
+	find("news").hidden = fresh === 0;
+	find("news").firstChild.replaceChildren(
+		fresh === 1
+			? tr("Автор світу відповів на ваше повідомлення", "The author of the world has answered your message")
+			: tr(`Нові відповіді автора світу: ${fresh}`, `New answers of the author of the world: ${fresh}`),
+	);
+	if (fresh === 0) return;
+	const reader = new IntersectionObserver((entries) => {
+		if (!entries.some((entry) => entry.isIntersecting)) return;
+		reader.disconnect();
+		remember("seen", Math.max(...times));
+	});
+	for (const answer of document.querySelectorAll(".answer")) reader.observe(answer);
+}
+
+function statusOf(status) {
+	if (status === "fixed") return make("span", { className: "success" }, tr("Виправлено", "Fixed"));
+	if (status === "declined") return make("span", {}, tr("Відхилено", "Declined"));
+	return make("span", {}, tr("Ще не виправлено", "Not fixed yet"));
+}
+
+function message({ report, files, status, answer }) {
 	const time = new Date(report.taken_at);
 	const date = (language) => new Intl.DateTimeFormat(language, { dateStyle: "long", timeStyle: "short" }).format(time);
 	const when = make("time", { dateTime: report.taken_at }, tr(date("uk"), date("en-GB")));
 	const about = make("div", { className: "about" }, when);
 	if (worlds.length > 1) about.append(make("span", {}, report.world.name));
-	about.append(
-		report.status === "fixed"
-			? make("span", { className: "success" }, tr("Виправлено", "Fixed"))
-			: make("span", {}, tr("Ще не виправлено", "Not fixed yet")),
-	);
+	about.append(statusOf(status));
 	const item = make("li", {}, about, make("p", { className: "words" }, report.comment));
 
 	const here = report.references.filter(({ file }) => files.includes(file));
@@ -497,8 +526,19 @@ function message({ report, files }) {
 		const words = tr(`Дійшло зображень: ${n} з ${all}.`, `Pictures that arrived: ${n} of ${all}.`);
 		item.append(make("p", { className: "hint" }, words));
 	}
+	if (answer !== null) {
+		const title = make("p", { className: "label" }, tr("Відповідь", "Answer"));
+		item.append(make("div", { className: "answer" }, title, make("p", { className: "words" }, ...linked(answer.text))));
+	}
 	item.append(deletion(report.id, item));
 	return item;
+}
+
+/** The author may point to a page, for example to an issue on GitHub. */
+function linked(words) {
+	return words.split(/(https:\/\/[^\s<>"«»]*[^\s<>"«».,;:!?)])/).map((part, i) => {
+		return i % 2 === 0 ? part : make("a", { href: part, target: "_blank", rel: "noopener noreferrer" }, part);
+	});
 }
 
 function sentPicture(path, number) {
