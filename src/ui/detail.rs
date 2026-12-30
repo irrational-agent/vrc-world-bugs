@@ -1,0 +1,259 @@
+//! The right side: one bug with its picture, comment, place and references.
+
+use std::time::Instant;
+
+use eframe::egui::{
+    self, Align, CursorIcon, Id, Label, Layout, Rect, RichText, ScrollArea, Sense, StrokeKind, TextEdit, Ui, Vec2,
+    pos2, vec2,
+};
+
+use super::theme::*;
+use super::widgets::{cover, icon_button, paint_mark, secondary};
+use super::{App, Comment, open};
+use crate::pose::{Lens, Pose};
+use crate::store::{Mark, Report, Source, Status};
+use crate::text;
+
+const SHOT_SIDE: u32 = 2048;
+const REFERENCE: Vec2 = vec2(176.0, 110.0);
+const REFERENCE_SIDE: u32 = 512;
+const PLACE_WIDTH: f32 = 256.0;
+/// Closer than this, in points, a click takes a mark away instead of adding one.
+const MARK_REACH: f32 = 15.0;
+
+pub fn show(app: &mut App, ui: &mut Ui) {
+    let Some(report) = app.selected.and_then(|number| app.report(number).cloned()) else {
+        return empty(app, ui);
+    };
+    header(app, ui, &report);
+    ui.add_space(4.0);
+    ScrollArea::vertical().id_salt(report.number).auto_shrink(false).show(ui, |ui| {
+        ui.set_max_width(ui.available_width() - 12.0);
+        shot(app, ui, &report);
+        ui.add_space(6.0);
+        let width = ui.available_width();
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(vec2(width - PLACE_WIDTH - 22.0, 0.0), Layout::top_down(Align::Min), |ui| {
+                comment(app, ui, &report);
+                ui.add_space(6.0);
+                references(app, ui, &report);
+            });
+            ui.add_space(14.0);
+            ui.allocate_ui_with_layout(vec2(PLACE_WIDTH, 0.0), Layout::top_down(Align::Min), |ui| {
+                place(ui, &report);
+            });
+        });
+        ui.add_space(18.0);
+    });
+}
+
+fn empty(app: &App, ui: &mut Ui) {
+    let key = app.engine.settings().hotkey.name();
+    let height = ui.available_height();
+    ui.vertical_centered(|ui| {
+        ui.set_max_width(560.0);
+        ui.add_space(height * 0.26);
+        ui.label(RichText::new("Знайшли помилку у світі?").font(semibold(22.0)));
+        ui.add_space(2.0);
+        for line in [
+            format!("Станьте так, щоб її було видно, і натисніть {key}."),
+            "Або зробіть фото камерою VRChat. Так зручніше у шоломі.".to_owned(),
+            "Готове зображення можна перетягнути сюди чи вставити через Ctrl+V.".to_owned(),
+        ] {
+            ui.label(RichText::new(line).color(DIM));
+        }
+    });
+}
+
+fn title(ui: &mut Ui, text: &str) -> egui::Response {
+    ui.label(RichText::new(text).font(semibold(15.0)))
+}
+
+fn header(app: &mut App, ui: &mut Ui, report: &Report) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(format!("№{}", report.number)).font(semibold(24.0)));
+        ui.add_space(4.0);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.add_space(12.0);
+            if icon_button(ui, icon::DELETE, "Видалити звіт").clicked() {
+                app.delete(report.number);
+            }
+            if icon_button(ui, icon::FOLDER, "Показати файли звіту").clicked() {
+                open(&app.store.folder(report.number));
+            }
+            if icon_button(ui, icon::OPEN, "Відкрити знімок").clicked() {
+                open(&app.store.folder(report.number).join(&report.shot.file));
+            }
+            let fixed = report.status == Status::Fixed;
+            let label = if fixed {
+                "Повернути до відкритих"
+            } else {
+                "Позначити виправленою"
+            };
+            if secondary(ui, label).clicked() {
+                let status = if fixed { Status::Open } else { Status::Fixed };
+                app.change(report.number, |r| r.status = status);
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let mut line = text::date(&report.taken_at);
+                if let Some(world) = &report.world {
+                    line = format!("{line}, {}", world.name);
+                }
+                ui.add(Label::new(RichText::new(line).color(DIM)).truncate());
+            });
+        });
+    });
+}
+
+fn shot(app: &mut App, ui: &mut Ui, report: &Report) {
+    let size = vec2(report.shot.width.max(1) as f32, report.shot.height.max(1) as f32);
+    let most = vec2(ui.available_width(), (ui.ctx().content_rect().height() * 0.56).max(260.0));
+    let scale = (most.x / size.x).min(most.y / size.y);
+    let (back, _) = ui.allocate_exact_size(vec2(most.x, size.y * scale), Sense::hover());
+    let rect = Rect::from_center_size(back.center(), size * scale);
+    let path = app.store.folder(report.number).join(&report.shot.file);
+    // Until the large picture is there, the one from the list stands in for it.
+    let small = app.images.get(&path, super::list::THUMB_SIDE).cloned();
+    let texture = app.images.get(&path, SHOT_SIDE).cloned().or(small);
+    cover(ui, rect, 8, texture.as_ref());
+
+    let response = ui.interact(rect, Id::unique(("shot", report.number)), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, "Знімок"));
+    let at = |mark: &Mark| rect.min + rect.size() * vec2(mark.x, mark.y);
+    let pointer = response.hover_pos().or(response.interact_pointer_pos());
+    let near = pointer.and_then(|p| report.marks.iter().position(|mark| at(mark).distance(p) < MARK_REACH));
+    for (i, mark) in report.marks.iter().enumerate() {
+        paint_mark(ui, at(mark), i + 1, near == Some(i));
+    }
+    if response.clicked()
+        && let Some(p) = pointer
+    {
+        app.change(report.number, |r| match near {
+            Some(i) => drop(r.marks.remove(i)),
+            None => {
+                let part = (p - rect.min) / rect.size();
+                r.marks.push(Mark { x: part.x.clamp(0.0, 1.0), y: part.y.clamp(0.0, 1.0) });
+            }
+        });
+    }
+    let hint = if near.is_some() {
+        "Клацніть, щоб прибрати позначку"
+    } else {
+        "Клацніть там, де помилка"
+    };
+    response.on_hover_cursor(CursorIcon::Crosshair).on_hover_text_at_pointer(hint);
+}
+
+fn comment(app: &mut App, ui: &mut Ui, report: &Report) {
+    let name = title(ui, "Коментар").id;
+    let loaded = app.comment.as_ref().is_some_and(|c| {
+        // Somebody else may have changed the text on the disk.
+        c.number == report.number && (c.changed.is_some() || c.text == report.comment)
+    });
+    if !loaded {
+        app.save_comment(true);
+        app.comment = Some(Comment { number: report.number, text: report.comment.clone(), changed: None });
+    }
+    let Some(comment) = &mut app.comment else { return };
+    let edit = TextEdit::multiline(&mut comment.text)
+        .id_salt(("comment", report.number))
+        .hint_text("Що тут не так і як має бути")
+        .margin(vec2(10.0, 8.0))
+        .desired_rows(3)
+        .desired_width(f32::INFINITY);
+    if ui.add(edit).labelled_by(name).changed() {
+        comment.changed = Some(Instant::now());
+        ui.ctx().request_repaint_after(super::SAVE_AFTER);
+    }
+}
+
+fn place(ui: &mut Ui, report: &Report) {
+    let Some(pose) = &report.pose else {
+        title(ui, "Місце невідоме");
+        let reason = text::no_pose(report.no_pose);
+        let mut chars = reason.chars();
+        let first: String = chars.next().into_iter().flat_map(char::to_uppercase).collect();
+        ui.label(RichText::new(format!("{first}{}.", chars.as_str())).color(DIM));
+        return;
+    };
+    let right = ui.max_rect().right();
+    let row = title(ui, "Місце").rect;
+    // The button is taller than the title, so it stands beside the rows and does not push them down.
+    let corner = Rect::from_min_size(pos2(right - 36.0, row.top()), Vec2::splat(36.0));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(corner), |ui| {
+        if icon_button(ui, icon::COPY, "Скопіювати x y z yaw pitch fov").clicked() {
+            ui.ctx().copy_text(pose.numbers());
+        }
+    });
+    egui::Grid::new("place").num_columns(2).spacing([16.0, 2.0]).min_row_height(20.0).show(ui, |ui| {
+        for (name, value) in rows(pose) {
+            ui.label(RichText::new(name).color(DIM));
+            ui.label(value);
+            ui.end_row();
+        }
+    });
+    let mut note = |text: &str| ui.label(RichText::new(text).size(13.0).color(FAINT));
+    if pose.lens == Lens::Screen && report.source == Source::Photo {
+        note("Камера гри вже була закрита, тому це місце очей, а не камери.");
+    } else if !pose.fov_exact {
+        note("Знято у VR, тому кут огляду може не збігатися з кадром.");
+    }
+    if let Some(version) = report.world.as_ref().and_then(|w| w.version.as_ref()) {
+        note(&format!("Версія світу: {version}"));
+    }
+}
+
+fn rows(pose: &Pose) -> [(&'static str, String); 4] {
+    let v = &pose.camera;
+    let p = &pose.player;
+    let camera = if pose.lens == Lens::Photo { "Камера гри" } else { "Очі" };
+    [
+        (camera, format!("{:.2}  {:.2}  {:.2}", v.x, v.y, v.z)),
+        ("Напрям", format!("yaw {:.1}°  pitch {:.1}°", v.yaw, v.pitch)),
+        ("Кут огляду", format!("{:.1}°", v.fov)),
+        ("Ноги", format!("{:.2}  {:.2}  {:.2}", p.x, p.y, p.z)),
+    ]
+}
+
+fn references(app: &mut App, ui: &mut Ui, report: &Report) {
+    ui.horizontal(|ui| {
+        title(ui, "Референси");
+        if ui.button("Додати").clicked() {
+            app.choose_references(ui.ctx(), report.number);
+        }
+    });
+    if report.references.is_empty() {
+        let hint = "Фото, за якими видно, як має бути. Їх можна перетягнути сюди або вставити через Ctrl+V.";
+        ui.label(RichText::new(hint).color(FAINT));
+    }
+    let size = vec2(REFERENCE.x.min(ui.available_width()), REFERENCE.y);
+    ui.horizontal_wrapped(|ui| {
+        for image in &report.references {
+            let path = app.store.folder(report.number).join(&image.file);
+            let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &image.file));
+            cover(ui, rect, 7, app.images.get(&path, REFERENCE_SIDE));
+            if ui.rect_contains_pointer(rect) {
+                ui.painter().rect_stroke(rect, 7.0, (1.0, alpha(ACCENT, 0.7)), StrokeKind::Inside);
+                let corner = Rect::from_min_size(pos2(rect.right() - 32.0, rect.top() + 6.0), Vec2::splat(26.0));
+                let remove = ui.interact(corner, Id::unique(("remove", report.number, &image.file)), Sense::click());
+                let label = format!("Прибрати {}", image.file);
+                remove.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+                let fill = if remove.hovered() { CONTROL_HI } else { alpha(SIDE, 0.85) };
+                ui.painter().rect_filled(corner, 6.0, fill);
+                let center = corner.center();
+                ui.painter().text(center, egui::Align2::CENTER_CENTER, icon::CLOSE, icons(11.0), TEXT);
+                if remove.on_hover_text("Прибрати референс").clicked() {
+                    match app.store.remove_reference(report.number, &image.file) {
+                        Ok(()) => app.images.forget(&path),
+                        Err(e) => app.notify(format!("Не вдалося прибрати референс: {e:#}"), true),
+                    }
+                    continue;
+                }
+            }
+            if response.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                open(&path);
+            }
+        }
+    });
+}

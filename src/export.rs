@@ -1,0 +1,189 @@
+//! Hands the reports over: a ZIP that a person or an agent can work from without this program.
+
+use std::fmt::Write as _;
+use std::fs::File;
+use std::io::{BufWriter, Write};
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use serde::Serialize;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipWriter};
+
+use crate::store::{Report, Source, Status, Store};
+use crate::text;
+
+/// The whole list in one file, so that nobody has to walk the folders.
+#[derive(Serialize)]
+struct List<'a> {
+    format: u32,
+    exported_at: String,
+    program: String,
+    units: &'static str,
+    reports: Vec<Item<'a>>,
+}
+
+#[derive(Serialize)]
+struct Item<'a> {
+    /// Where the pictures of this report are.
+    folder: String,
+    #[serde(flatten)]
+    report: &'a Report,
+}
+
+const UNITS: &str = "Unity world space. x, y, z in metres; yaw, pitch, roll and fov in degrees. Yaw 0 looks along +Z, \
+    90 along +X. Positive pitch looks down. fov is vertical. Camera rotation is Quaternion.Euler(pitch, yaw, roll). \
+    marks are fractions of the shot's width and height from its top left corner; \
+    Camera.ViewportPointToRay takes (x, 1 - y).";
+
+/// Writes the reports to `path`. The order is kept.
+pub fn write_zip(store: &Store, reports: &[Report], path: &Path, at: i64) -> Result<()> {
+    // An export that breaks off must not leave a file that looks complete.
+    let fresh = path.with_extension("zip.new");
+    let result = fill(store, reports, &fresh, at).and_then(|()| Ok(std::fs::rename(&fresh, path)?));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&fresh);
+    }
+    result
+}
+
+fn fill(store: &Store, reports: &[Report], path: &Path, at: i64) -> Result<()> {
+    let file = File::create(path).with_context(|| format!("не вдалося створити {}", path.display()))?;
+    let mut zip = ZipWriter::new(BufWriter::new(file));
+    // The pictures are compressed already.
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+
+    let items = reports.iter().map(|report| Item { folder: folder(report), report }).collect();
+    let list = List {
+        format: 1,
+        exported_at: crate::store::time_text(at),
+        program: format!("World Bugs {}", env!("CARGO_PKG_VERSION")),
+        units: UNITS,
+        reports: items,
+    };
+    zip.start_file("reports.json", options)?;
+    zip.write_all(&serde_json::to_vec_pretty(&list)?)?;
+    zip.start_file("reports.md", options)?;
+    zip.write_all(summary(reports).as_bytes())?;
+    for report in reports {
+        for image in std::iter::once(&report.shot).chain(&report.references) {
+            let source = store.folder(report.number).join(&image.file);
+            let bytes = std::fs::read(&source)
+                .with_context(|| format!("у звіті №{} немає файлу {}", report.number, image.file))?;
+            zip.start_file(format!("{}/{}", folder(report), image.file), options)?;
+            zip.write_all(&bytes)?;
+        }
+    }
+    zip.finish()?.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+    Ok(())
+}
+
+fn folder(report: &Report) -> String {
+    format!("{:04}", report.number)
+}
+
+/// The same list for reading.
+fn summary(reports: &[Report]) -> String {
+    let mut out = String::from("# Помилки у світі VRChat\n");
+    for report in reports {
+        let done = if report.status == Status::Fixed { " (виправлено)" } else { "" };
+        let _ = write!(out, "\n## №{}{done}\n\n", report.number);
+        let comment = report.comment.trim();
+        let _ = writeln!(out, "{}\n", if comment.is_empty() { "Без коментаря." } else { comment });
+        match &report.pose {
+            Some(pose) => {
+                let _ = writeln!(out, "- Камера `x y z yaw pitch fov`: `{}`", pose.numbers());
+                if pose.camera.roll.abs() >= 0.5 {
+                    let _ = writeln!(out, "- Нахил камери убік (roll): {:.1}°", pose.camera.roll);
+                }
+                if !pose.fov_exact {
+                    let _ = writeln!(out, "- Знімок зроблено у VR, тому fov може не збігатися з кадром.");
+                }
+                let p = pose.player;
+                let _ = writeln!(out, "- Ноги гравця `x y z`: `{:.3} {:.3} {:.3}`", p.x, p.y, p.z);
+            }
+            None => {
+                let _ = writeln!(out, "- Місце невідоме: {}.", text::no_pose(report.no_pose));
+            }
+        }
+        for (i, mark) in report.marks.iter().enumerate() {
+            let (x, y) = (mark.x * report.shot.width as f32, mark.y * report.shot.height as f32);
+            let _ = writeln!(out, "- Позначка {} на знімку, пікселі від лівого верхнього кута: {x:.0}, {y:.0}", i + 1);
+        }
+        if let Some(world) = &report.world {
+            let version = world.version.as_ref().map(|v| format!(", версія {v}")).unwrap_or_default();
+            let _ = writeln!(out, "- Світ: {}{version}", world.name);
+        }
+        let source = match report.source {
+            Source::Hotkey => "знімок вікна гри",
+            Source::Photo => "фото камерою VRChat",
+            Source::File => "додане зображення",
+        };
+        let _ = writeln!(out, "- Знято {}, {source}", text::date(&report.taken_at));
+        let _ = writeln!(out, "\n![знімок]({}/{})", folder(report), report.shot.file);
+        for (i, image) in report.references.iter().enumerate() {
+            let _ = writeln!(out, "![референс {}]({}/{})", i + 1, folder(report), image.file);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::tests::{draft, picture};
+    use crate::store::{Draft, Mark, NoPose};
+    use std::io::Read;
+
+    fn read(zip: &mut zip::ZipArchive<File>, name: &str) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        zip.by_name(name).unwrap().read_to_end(&mut bytes).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn everything_is_in_the_zip() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("reports"), false).unwrap();
+        store.create(draft(), &picture(1)).unwrap();
+        store.create(Draft { pose: Err(NoPose::WorldSilent), ..draft() }, &picture(2)).unwrap();
+        store.add_reference(1, &picture(3)).unwrap();
+        store
+            .update(1, |r| {
+                r.comment = "Бордюр".into();
+                r.marks.push(Mark { x: 0.5, y: 0.25 });
+            })
+            .unwrap();
+
+        let path = dir.path().join("out.zip");
+        write_zip(&store, &store.all(), &path, 1798637330123).unwrap();
+        let mut zip = zip::ZipArchive::new(File::open(&path).unwrap()).unwrap();
+        let mut names: Vec<_> = zip.file_names().map(|name| name.unwrap().into_owned()).collect();
+        names.sort();
+        assert_eq!(names, ["0001/ref-1.png", "0001/shot.png", "0002/shot.png", "reports.json", "reports.md"]);
+        assert_eq!(read(&mut zip, "0001/ref-1.png"), picture(3).bytes);
+
+        let list: serde_json::Value = serde_json::from_slice(&read(&mut zip, "reports.json")).unwrap();
+        let first = &list["reports"][1];
+        assert_eq!((&first["folder"], &first["comment"]), (&"0001".into(), &"Бордюр".into()));
+        assert_eq!(first["pose"]["camera"]["yaw"], 245.6);
+        assert_eq!(first["pose"]["player"]["z"], -88.1);
+        assert_eq!(list["reports"][0]["no_pose"], "world_silent");
+
+        let text = String::from_utf8(read(&mut zip, "reports.md")).unwrap();
+        assert!(text.contains("`12.345 1.702 -88.120 245.60 -10.00 60.00`"), "{text}");
+        assert!(text.contains("кута: 8, 2") && text.contains("світ не передає позицію"), "{text}");
+    }
+
+    #[test]
+    fn a_failed_export_leaves_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("reports"), false).unwrap();
+        store.create(draft(), &picture(1)).unwrap();
+        std::fs::remove_file(store.folder(1).join("shot.png")).unwrap();
+        let path = dir.path().join("out.zip");
+        let error = write_zip(&store, &store.all(), &path, 0).unwrap_err();
+        assert_eq!(error.to_string(), "у звіті №1 немає файлу shot.png");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+}
