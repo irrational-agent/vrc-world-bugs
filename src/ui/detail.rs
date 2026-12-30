@@ -10,9 +10,11 @@ use eframe::egui::{
 use super::theme::*;
 use super::widgets::{cover, icon_button, paint_mark, secondary};
 use super::{App, Comment, open};
+use crate::courier::Delivery;
+use crate::engine::COLLECTING;
 use crate::language::{say, tr};
 use crate::pose::{Lens, Pose};
-use crate::store::{Mark, Report, Status};
+use crate::store::{Image, Mark, Report, Status};
 use crate::text;
 
 const SHOT_SIDE: u32 = 2048;
@@ -30,8 +32,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ui.add_space(4.0);
     ScrollArea::vertical().id_salt(report.number).auto_shrink(false).show(ui, |ui| {
         ui.set_max_width(ui.available_width() - 12.0);
-        shot(app, ui, &report);
-        ui.add_space(6.0);
+        if let Some(image) = &report.shot {
+            shot(app, ui, &report, image);
+            ui.add_space(6.0);
+        }
         let width = ui.available_width();
         ui.horizontal_top(|ui| {
             ui.allocate_ui_with_layout(vec2(width - PLACE_WIDTH - 22.0, 0.0), Layout::top_down(Align::Min), |ui| {
@@ -41,7 +45,12 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             });
             ui.add_space(14.0);
             ui.allocate_ui_with_layout(vec2(PLACE_WIDTH, 0.0), Layout::top_down(Align::Min), |ui| {
-                place(ui, &report);
+                if report.is_text() {
+                    world(app, ui, &report);
+                } else {
+                    place(ui, &report);
+                }
+                delivery(app, ui, &report);
             });
         });
         ui.add_space(18.0);
@@ -68,6 +77,11 @@ fn empty(app: &App, ui: &mut Ui) {
                 "You can also drag a picture here or paste it with Ctrl+V.",
             )
             .to_owned(),
+            tr(
+                "Побажання можна написати й без знімка. Для цього є кнопка з повідомленням над списком.",
+                "A suggestion needs no picture. Use the button with a message above the list.",
+            )
+            .to_owned(),
         ] {
             ui.label(RichText::new(line).color(DIM));
         }
@@ -91,12 +105,16 @@ fn header(app: &mut App, ui: &mut Ui, report: &Report) {
             {
                 open(&app.store.folder(report.number));
             }
-            if icon_button(ui, icon::OPEN, tr("Відкрити знімок", "Open the picture")).clicked() {
-                open(&app.store.folder(report.number).join(&report.shot.file));
+            if let Some(shot) = &report.shot
+                && icon_button(ui, icon::OPEN, tr("Відкрити знімок", "Open the picture")).clicked()
+            {
+                open(&app.store.folder(report.number).join(&shot.file));
             }
             let fixed = report.status == Status::Fixed;
             let label = if fixed {
                 tr("Повернути до відкритих", "Reopen")
+            } else if report.is_text() {
+                tr("Позначити зробленим", "Mark as done")
             } else {
                 tr("Позначити виправленою", "Mark as fixed")
             };
@@ -115,13 +133,13 @@ fn header(app: &mut App, ui: &mut Ui, report: &Report) {
     });
 }
 
-fn shot(app: &mut App, ui: &mut Ui, report: &Report) {
-    let size = vec2(report.shot.width.max(1) as f32, report.shot.height.max(1) as f32);
+fn shot(app: &mut App, ui: &mut Ui, report: &Report, image: &Image) {
+    let size = vec2(image.width.max(1) as f32, image.height.max(1) as f32);
     let most = vec2(ui.available_width(), (ui.ctx().content_rect().height() * 0.56).max(260.0));
     let scale = (most.x / size.x).min(most.y / size.y);
     let (back, _) = ui.allocate_exact_size(vec2(most.x, size.y * scale), Sense::hover());
     let rect = Rect::from_center_size(back.center(), size * scale);
-    let path = app.store.folder(report.number).join(&report.shot.file);
+    let path = app.store.folder(report.number).join(&image.file);
     // Until the large picture is there, the one from the list stands in for it.
     let small = app.images.get(&path, super::list::THUMB_SIDE).cloned();
     let texture = app.images.get(&path, SHOT_SIDE).cloned().or(small);
@@ -155,7 +173,14 @@ fn shot(app: &mut App, ui: &mut Ui, report: &Report) {
 }
 
 fn comment(app: &mut App, ui: &mut Ui, report: &Report) {
-    let name = title(ui, tr("Коментар", "Comment")).id;
+    let (words, hint, rows) = if report.is_text() {
+        let hint = tr("Що варто змінити чи додати у світі", "What should be changed or added in the world");
+        (tr("Побажання або зауваження", "Suggestion or remark"), hint, 9)
+    } else {
+        let hint = tr("Що тут не так і як має бути", "What is wrong here and how it should be");
+        (tr("Коментар", "Comment"), hint, 3)
+    };
+    let name = title(ui, words).id;
     let loaded = app.comment.as_ref().is_some_and(|c| {
         // Somebody else may have changed the text on the disk.
         c.number == report.number && (c.changed.is_some() || c.text == report.comment)
@@ -167,14 +192,42 @@ fn comment(app: &mut App, ui: &mut Ui, report: &Report) {
     let Some(comment) = &mut app.comment else { return };
     let edit = TextEdit::multiline(&mut comment.text)
         .id_salt(("comment", report.number))
-        .hint_text(tr("Що тут не так і як має бути", "What is wrong here and how it should be"))
+        .hint_text(hint)
         .margin(vec2(10.0, 8.0))
-        .desired_rows(3)
+        .desired_rows(rows)
         .desired_width(f32::INFINITY);
-    if ui.add(edit).labelled_by(name).changed() {
+    let edit = ui.add(edit).labelled_by(name);
+    if std::mem::take(&mut app.write) {
+        edit.request_focus();
+    }
+    if edit.changed() {
         comment.changed = Some(Instant::now());
         ui.ctx().request_repaint_after(super::SAVE_AFTER);
     }
+}
+
+/// To which world a suggestion belongs.
+fn world(app: &mut App, ui: &mut Ui, report: &Report) {
+    let name = title(ui, tr("Світ", "World")).id;
+    let current = report.world.as_ref();
+    let mut worlds = app.worlds();
+    if let Some(world) = current.filter(|current| !worlds.iter().any(|w| w.id == current.id)) {
+        worlds.push(world.clone());
+    }
+    let shown = current.map_or("", |w| w.name.as_str());
+    if worlds.len() == 1 {
+        ui.label(RichText::new(shown).color(DIM));
+        return;
+    }
+    let combo = egui::ComboBox::from_id_salt(("world of", report.number)).width(ui.available_width()).truncate();
+    let combo = combo.selected_text(shown).show_ui(ui, |ui| {
+        for world in worlds {
+            if ui.selectable_label(current.is_some_and(|w| w.id == world.id), &world.name).clicked() {
+                app.change(report.number, |r| r.world = Some(world));
+            }
+        }
+    });
+    combo.response.labelled_by(name);
 }
 
 fn place(ui: &mut Ui, report: &Report) {
@@ -212,6 +265,37 @@ fn place(ui: &mut Ui, report: &Report) {
     }
 }
 
+/// Whether the author of the world has the report.
+fn delivery(app: &mut App, ui: &mut Ui, report: &Report) {
+    let collects = report.world.as_ref().is_some_and(|w| COLLECTING.iter().any(|(id, _)| *id == w.id));
+    if collects && !app.engine.courier.has_key() {
+        ui.add_space(6.0);
+        if ui
+            .link(RichText::new(tr("Як надіслати це автору світу?", "How to send this to the author?")).size(13.0))
+            .clicked()
+        {
+            app.preferences = Some(Default::default());
+        }
+        return;
+    }
+    let text = match app.engine.courier.delivery(report) {
+        Delivery::Aside => return,
+        Delivery::NeedsComment if report.is_text() => tr(
+            "Напишіть текст, і програма надішле його автору світу.",
+            "Write the text, and the program will send it to the author of the world.",
+        ),
+        Delivery::NeedsComment => tr(
+            "Напишіть коментар, і програма надішле звіт автору світу.",
+            "Write a comment, and the program will send the report to the author of the world.",
+        ),
+        Delivery::Waiting => tr("Чекає на надсилання автору світу.", "Waiting to be sent to the author of the world."),
+        Delivery::Sent => tr("Надіслано автору світу.", "Sent to the author of the world."),
+        Delivery::Refused => tr("Сервер не прийняв цей звіт.", "The server did not accept this report."),
+    };
+    ui.add_space(6.0);
+    ui.label(RichText::new(text).size(13.0).color(FAINT));
+}
+
 fn rows(pose: &Pose) -> [(&'static str, String); 4] {
     let v = &pose.camera;
     let p = &pose.player;
@@ -226,16 +310,30 @@ fn rows(pose: &Pose) -> [(&'static str, String); 4] {
 
 fn references(app: &mut App, ui: &mut Ui, report: &Report) {
     ui.horizontal(|ui| {
-        title(ui, tr("Референси", "References"));
+        title(
+            ui,
+            if report.is_text() {
+                tr("Зображення", "Pictures")
+            } else {
+                tr("Референси", "References")
+            },
+        );
         if ui.button(tr("Додати", "Add")).clicked() {
             app.choose_references(ui.ctx(), report.number);
         }
     });
     if report.references.is_empty() {
-        let hint = tr(
-            "Фото, за якими видно, як має бути. Їх можна перетягнути сюди або вставити через Ctrl+V.",
-            "Photos that show how it should look. You can drag them here or paste them with Ctrl+V.",
-        );
+        let hint = if report.is_text() {
+            tr(
+                "Якщо зображення допоможе пояснити думку, перетягніть його сюди або вставте через Ctrl+V.",
+                "If a picture helps to explain what you mean, drag it here or paste it with Ctrl+V.",
+            )
+        } else {
+            tr(
+                "Фото, за якими видно, як має бути. Їх можна перетягнути сюди або вставити через Ctrl+V.",
+                "Photos that show how it should look. You can drag them here or paste them with Ctrl+V.",
+            )
+        };
         ui.label(RichText::new(hint).color(FAINT));
     }
     let size = vec2(REFERENCE.x.min(ui.available_width()), REFERENCE.y);

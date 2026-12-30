@@ -25,6 +25,8 @@ pub struct Settings {
     pub photos: Photos,
     /// Whether to ask for a comment over the game right after the key was pressed.
     pub ask_comment: bool,
+    /// Whether new reports go to the author of the world. Nothing goes before the person has agreed.
+    pub send: bool,
     /// None follows Windows.
     pub language: Option<Language>,
     /// Photos up to this moment, in Unix milliseconds, have been taken in or turned down.
@@ -37,6 +39,7 @@ impl Default for Settings {
             hotkey: Hotkey::default(),
             photos: Photos::default(),
             ask_comment: true,
+            send: true,
             language: None,
             photos_until: 0,
         }

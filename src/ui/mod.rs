@@ -20,11 +20,11 @@ use eframe::egui::{
 };
 use image::RgbaImage;
 
-use crate::engine::{Config, Engine, Event, GameState};
-use crate::gamelog::Found;
+use crate::engine::{COLLECTING, Config, Engine, Event, GameState};
+use crate::gamelog::{self, Found};
 use crate::imaging::EXTENSIONS;
 use crate::language::{say, tr};
-use crate::store::{Report, Status, Store};
+use crate::store::{Report, Status, Store, World};
 use images::Images;
 use theme::*;
 use widgets::icon_button;
@@ -65,6 +65,14 @@ struct Notice {
     since: Instant,
 }
 
+/// The talk with the server about a key.
+#[derive(Default)]
+struct Joining {
+    key: String,
+    asked: bool,
+    refusal: Option<String>,
+}
+
 /// What a dialog on another thread has given.
 enum Chosen {
     Reports(Vec<PathBuf>),
@@ -87,12 +95,15 @@ pub struct App {
     /// The list has to show the selected report.
     reveal: bool,
     comment: Option<Comment>,
+    /// The text field has to get the keyboard.
+    write: bool,
     game: GameState,
     note: Option<note::Note>,
     /// Whether the window for notes exists.
     note_window: bool,
     missed: Vec<Found>,
     preferences: Option<preferences::Page>,
+    joining: Joining,
     chosen: Receiver<Chosen>,
     choose: Sender<Chosen>,
     notices: Vec<Notice>,
@@ -116,11 +127,13 @@ impl App {
             selected: None,
             reveal: false,
             comment: None,
+            write: false,
             game: GameState::default(),
             note: None,
             note_window: false,
             missed: Vec::new(),
             preferences: None,
+            joining: Joining::default(),
             chosen,
             choose,
             notices: Vec::new(),
@@ -190,6 +203,17 @@ impl App {
                     }
                 }
                 Event::Missed(missed) => self.missed = missed,
+                Event::Joined => {
+                    self.joining = Joining::default();
+                    self.notify(
+                        tr("Тепер звіти надсилаються автору світу", "Reports now go to the author of the world").into(),
+                        false,
+                    );
+                }
+                Event::NotJoined(reason) => {
+                    self.joining.asked = false;
+                    self.joining.refusal = Some(reason);
+                }
                 Event::Done(text) => self.notify(text, false),
                 Event::Problem(text) => self.notify(text, true),
             }
@@ -263,6 +287,39 @@ impl App {
         }
     }
 
+    /// Worlds about which something can be written. The first one fits best.
+    fn worlds(&self) -> Vec<World> {
+        let collecting = COLLECTING.iter().map(|(id, name)| (id.to_string(), name.to_string()));
+        let collecting = collecting.chain(self.engine.courier.worlds().into_iter().map(|w| (w.id, w.name)));
+        let mut worlds: Vec<World> = Vec::new();
+        for (id, name) in collecting {
+            if !worlds.iter().any(|w| w.id == id) {
+                worlds.push(World { id, name, version: None });
+            }
+        }
+        if let Some(here) = &self.game.world {
+            worlds.retain(|w| w.id != here.id);
+            worlds.insert(0, here.clone());
+        }
+        worlds
+    }
+
+    fn write_suggestion(&mut self) {
+        self.save_comment(true);
+        self.refresh();
+        self.write = true;
+        // An empty one that was left behind is good enough.
+        let empty = |r: &&Report| r.is_text() && r.comment.trim().is_empty() && r.references.is_empty();
+        if let Some(number) = self.reports.iter().find(empty).map(|r| r.number) {
+            return self.select(number);
+        }
+        let Some(world) = self.worlds().into_iter().next() else { return };
+        match self.store.create_text(gamelog::now(), world) {
+            Ok(report) => self.select(report.number),
+            Err(e) => self.notify(format!("{e:#}"), true),
+        }
+    }
+
     fn change(&mut self, number: u32, change: impl FnOnce(&mut Report)) {
         if let Err(e) = self.store.update(number, change) {
             self.notify(format!("{e:#}"), true);
@@ -278,7 +335,7 @@ impl App {
         let numbers: Vec<u32> = self.shown().map(|r| r.number).collect();
         let at = numbers.iter().position(|&n| n == number);
         let next = at.and_then(|i| numbers.get(i + 1).or(i.checked_sub(1).and_then(|i| numbers.get(i))));
-        match self.store.delete(number) {
+        match self.engine.delete(number) {
             Ok(()) => {
                 self.images.forget(&self.store.folder(number));
                 if self.selected == Some(number) {

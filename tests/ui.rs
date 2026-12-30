@@ -12,7 +12,7 @@ use image::{Rgba, RgbaImage};
 use visit::{DESCENT, png};
 use window::{SMALL, WIDE, Window, fill, open};
 use world_bugs::gamelog::now;
-use world_bugs::store::Status;
+use world_bugs::store::{Source, Status};
 
 #[test]
 fn an_empty_window_says_how_to_begin() {
@@ -60,6 +60,65 @@ fn a_comment_is_saved_while_it_is_typed() {
     window.click_part("№3");
     assert_eq!(window.report(2).comment, "Немає перил");
     assert!(window.report(3).comment.starts_with("Ліхтар"));
+}
+
+#[test]
+fn a_suggestion_is_only_text() {
+    let mut window = open(WIDE, |_, store| fill(store));
+    window.click("Написати побажання без знімка");
+    window.shot("empty suggestion");
+    // The field has the keyboard already.
+    window.harness.get_by_role(egui::Role::MultilineTextInput).type_text("Хочу взимку сніг на дахах");
+    window.wait("the text on the disk", |w| w.report(5).comment == "Хочу взимку сніг на дахах");
+    let made = window.report(5);
+    assert!(made.is_text() && made.source == Source::Text && made.pose.is_none() && made.no_pose.is_none());
+    assert_eq!(made.world.unwrap().id, DESCENT.0);
+    window.harness.event(egui::Event::PasteImage(Arc::new(ColorImage::filled([4, 4], egui::Color32::RED))));
+    window.wait("the pasted picture", |w| w.report(5).references.len() == 1);
+    assert!(!window.sees("Місце"), "a suggestion has no place");
+    window.shot("suggestion");
+
+    // An empty one is not left behind for every click.
+    window.click("Написати побажання без знімка");
+    window.click_part("№4");
+    window.click("Написати побажання без знімка");
+    window.store.reload();
+    assert_eq!(window.store.all().len(), 6);
+
+    window.click_part("Хочу взимку");
+    window.click("Позначити зробленим");
+    assert_eq!(window.report(5).status, Status::Fixed);
+    window.click("Як надіслати це автору світу?");
+    assert!(window.sees("Погоджуюсь, надсилати"));
+}
+
+#[test]
+fn all_settings_can_be_reached_in_the_smallest_window() {
+    let mut window = open(SMALL, |_, store| fill(store));
+    window.click("Налаштування");
+    window.shot("small settings");
+    let screen = window.harness.ctx.content_rect();
+    window.harness.hover_at(screen.center());
+    window.harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -600.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: Modifiers::NONE,
+    });
+    window.harness.run_steps(30);
+    window.shot("small settings below");
+    let last = window.harness.get_by_label("Відкрити теку зі звітами").rect();
+    assert!(screen.contains_rect(last), "{last:?} in {screen:?}");
+}
+
+#[test]
+fn a_refusal_to_give_a_key_is_shown() {
+    let mut window = open(WIDE, |_, store| fill(store));
+    window.click("Налаштування");
+    window.click("Погоджуюсь, надсилати");
+    window.wait_for("Немає зв'язку із сервером");
+    window.shot("settings without the server");
 }
 
 #[test]

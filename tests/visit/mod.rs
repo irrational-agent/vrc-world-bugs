@@ -20,6 +20,7 @@ pub struct Visit {
     pub dir: tempfile::TempDir,
     /// What Windows speaks here.
     pub language: Language,
+    pub server: String,
     log: PathBuf,
 }
 
@@ -27,7 +28,8 @@ impl Visit {
     pub fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("logs")).unwrap();
-        let mut visit = Self { dir, language: Language::Ukrainian, log: PathBuf::new() };
+        let mut visit =
+            Self { dir, language: Language::Ukrainian, server: "http://127.0.0.1:9".into(), log: PathBuf::new() };
         visit.start_game(gamelog::now() - 600_000);
         visit
     }
@@ -45,6 +47,9 @@ impl Visit {
             game_exe: "no such game.exe".into(),
             recycle: false,
             language: self.language,
+            // Nobody listens there.
+            server: self.server.clone(),
+            quiet: std::time::Duration::from_millis(200),
         }
     }
 

@@ -140,7 +140,7 @@ fn content(app: &mut App, ui: &mut Ui) -> Option<Answer> {
     }
     ui.horizontal_top(|ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(178.0, 100.0), Sense::hover());
-        let path = report.as_ref().map(|r| app.store.folder(number).join(&r.shot.file));
+        let path = report.as_ref().and_then(|r| Some(app.store.folder(number).join(&r.shot.as_ref()?.file)));
         cover(ui, rect, 7, path.and_then(|path| app.images.get(&path, super::list::THUMB_SIDE)));
         let note = app.note.as_mut()?;
         ui.vertical(|ui| {

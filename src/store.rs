@@ -26,6 +26,8 @@ pub enum Source {
     Photo,
     /// A picture added by hand.
     File,
+    /// Only text, without a picture of the world: a suggestion or a remark.
+    Text,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,13 +86,25 @@ pub struct Report {
     pub comment: String,
     pub world: Option<World>,
     pub pose: Option<Pose>,
-    /// Present only when there is no pose.
+    /// Present only when there is a picture, but no pose.
     pub no_pose: Option<NoPose>,
-    pub shot: Image,
+    /// Absent from a suggestion.
+    pub shot: Option<Image>,
     #[serde(default)]
     pub marks: Vec<Mark>,
     #[serde(default)]
     pub references: Vec<Image>,
+}
+
+impl Report {
+    /// A suggestion or a remark. It has no picture of its own and no place.
+    pub fn is_text(&self) -> bool {
+        self.shot.is_none()
+    }
+
+    pub fn pictures(&self) -> impl Iterator<Item = &Image> {
+        self.shot.iter().chain(&self.references)
+    }
 }
 
 /// What is known when a report is made.
@@ -151,6 +165,11 @@ impl Store {
         self.reports.lock().unwrap().get(&number).map(|e| e.report.clone())
     }
 
+    /// When the report was last written.
+    pub fn changed_at(&self, number: u32) -> Option<SystemTime> {
+        self.reports.lock().unwrap().get(&number)?.written
+    }
+
     /// Takes in what somebody has changed in the folder, for example an agent that marked a bug as fixed.
     pub fn reload(&self) {
         let mut reports = self.reports.lock().unwrap();
@@ -183,13 +202,22 @@ impl Store {
     }
 
     pub fn create(&self, draft: Draft, shot: &Picture) -> Result<Report> {
+        self.make(draft, Some(shot))
+    }
+
+    /// Makes an empty suggestion about a world.
+    pub fn create_text(&self, at: i64, world: World) -> Result<Report> {
+        self.make(Draft { at, source: Source::Text, world: Some(world), pose: Err(NoPose::NotInLog) }, None)
+    }
+
+    fn make(&self, draft: Draft, shot: Option<&Picture>) -> Result<Report> {
         let mut reports = self.reports.lock().unwrap();
         let number = self.next_number(&reports);
         let folder = self.folder(number);
         std::fs::create_dir_all(&folder)?;
         let (pose, no_pose) = match draft.pose {
             Ok(pose) => (Some(pose), None),
-            Err(reason) => (None, Some(reason)),
+            Err(reason) => (None, shot.map(|_| reason)),
         };
         let report = Report {
             format: FORMAT,
@@ -202,7 +230,7 @@ impl Store {
             world: draft.world,
             pose,
             no_pose,
-            shot: write_picture(&folder, "shot", shot)?,
+            shot: shot.map(|picture| write_picture(&folder, "shot", picture)).transpose()?,
             marks: Vec::new(),
             references: Vec::new(),
         };

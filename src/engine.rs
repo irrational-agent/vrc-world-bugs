@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use image::RgbaImage;
 
+use crate::courier::{self, Courier};
 use crate::gamelog::{self, Follower, Found, PhotoFile, Seen, Tracker};
 use crate::hotkey::{self, Current, Signal};
 use crate::imaging::{self, Picture};
@@ -19,7 +20,7 @@ use crate::store::{Draft, NoPose, Source, Store, World};
 use crate::{capture, game, text};
 
 /// Worlds that ask for reports. Any other world joins them by writing its poses into the log.
-const COLLECTING: [&str; 1] = ["wrld_7af96a75-3bf8-4a5a-b30b-e1440121cf1c"];
+pub const COLLECTING: [(&str, &str); 1] = [("wrld_7af96a75-3bf8-4a5a-b30b-e1440121cf1c", "Kyiv - Andriivskyi Descent")];
 const POLL: Duration = Duration::from_millis(150);
 /// The game may hold lines back before it writes them to the disk.
 const LATE_LINES: Duration = Duration::from_secs(15);
@@ -32,6 +33,10 @@ pub struct Config {
     pub recycle: bool,
     /// Spoken until the person chooses one.
     pub language: Language,
+    /// Collects the reports for the authors of worlds.
+    pub server: String,
+    /// How long a report rests after the last change before it is sent.
+    pub quiet: Duration,
 }
 
 impl Default for Config {
@@ -45,6 +50,8 @@ impl Default for Config {
             game_exe: std::env::var("WORLD_BUGS_GAME").unwrap_or_else(|_| "VRChat.exe".into()),
             recycle: true,
             language: Language::of_windows(),
+            server: std::env::var("WORLD_BUGS_SERVER").unwrap_or_else(|_| courier::SERVER.into()),
+            quiet: Duration::from_secs(15),
         }
     }
 }
@@ -83,6 +90,9 @@ pub enum Event {
     },
     /// Photos taken while the program was closed.
     Missed(Vec<Found>),
+    /// The server has given a key, or has accepted the one that was entered.
+    Joined,
+    NotJoined(String),
     Done(String),
     Problem(String),
 }
@@ -90,6 +100,7 @@ pub enum Event {
 pub struct Engine {
     pub store: Arc<Store>,
     pub events: Receiver<Event>,
+    pub courier: Arc<Courier>,
     shared: Arc<Shared>,
     hotkey: Current,
 }
@@ -126,6 +137,7 @@ impl Engine {
         let settings = file.read();
         settings.language.unwrap_or(config.language).apply();
         let first = settings.hotkey;
+        let send = settings.send;
         let (sender, events) = channel();
         let shared = Arc::new(Shared {
             log_dir: config.log_dir,
@@ -139,6 +151,15 @@ impl Engine {
             events: sender,
             wake: Box::new(wake),
         });
+
+        let told = shared.clone();
+        let tell = move |text| match text {
+            Some(text) => told.send(Event::Done(text)),
+            None => (told.wake)(),
+        };
+        let courier = Courier::new(store.clone(), &config.home, config.server, config.quiet, send, tell);
+        let carrying = courier.clone();
+        std::thread::spawn(move || carrying.run());
 
         let on_key = shared.clone();
         let hotkey = hotkey::listen(config.game_exe, first, move |signal| match signal {
@@ -156,7 +177,7 @@ impl Engine {
         std::thread::spawn(move || log.follow());
         let missed = shared.clone();
         std::thread::spawn(move || missed.look_for_missed());
-        Ok(Self { store, events, shared, hotkey })
+        Ok(Self { store, events, courier, shared, hotkey })
     }
 
     pub fn settings(&self) -> Settings {
@@ -164,7 +185,40 @@ impl Engine {
     }
 
     pub fn change_settings(&self, change: impl FnOnce(&mut Settings)) {
-        self.hotkey.set(self.shared.change_settings(change).hotkey);
+        let settings = self.shared.change_settings(change);
+        self.hotkey.set(settings.hotkey);
+        self.courier.set_sending(settings.send);
+    }
+
+    /// Asks for a key of its own after the person has agreed to send reports.
+    pub fn agree_to_send(&self) {
+        self.connect(|courier| courier.join());
+    }
+
+    pub fn use_key(&self, key: String) {
+        self.connect(move |courier| courier.use_key(&key));
+    }
+
+    fn connect(&self, ask: impl FnOnce(&Courier) -> std::result::Result<(), String> + Send + 'static) {
+        let (shared, courier) = (self.shared.clone(), self.courier.clone());
+        std::thread::spawn(move || match ask(&courier) {
+            Ok(()) => {
+                shared.change_settings(|s| s.send = true);
+                courier.set_sending(true);
+                shared.send(Event::Joined);
+            }
+            Err(e) => shared.send(Event::NotJoined(e)),
+        });
+    }
+
+    /// Takes the report away here and from the author of the world.
+    pub fn delete(&self, number: u32) -> Result<()> {
+        let id = self.store.get(number).map(|report| report.id);
+        self.store.delete(number)?;
+        if let Some(id) = id {
+            self.courier.deleted(&id);
+        }
+        Ok(())
     }
 
     /// Makes reports of the photos that were taken without the program, or leaves them alone for good.
@@ -379,7 +433,7 @@ impl Shared {
             Photos::Never => false,
             Photos::AllWorlds => true,
             Photos::CollectingWorlds => {
-                let known = seen.room.as_ref().is_some_and(|r| COLLECTING.contains(&r.world_id.as_str()));
+                let known = seen.room.as_ref().is_some_and(|r| COLLECTING.iter().any(|(id, _)| *id == r.world_id));
                 known || seen.wrote || seen.newer
             }
         }

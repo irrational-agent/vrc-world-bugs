@@ -84,6 +84,23 @@ fn every_page_speaks_english() {
 }
 
 #[test]
+fn a_suggestion_speaks_english() {
+    let (mut window, _turn) = open(WIDE, |_, store| {
+        fill(store);
+        std::fs::write(store.dir().with_file_name("server.json"), r#"{"key":"wb_1"}"#).unwrap();
+    });
+    window.click("Write a suggestion without a picture");
+    assert!(window.sees("Suggestion or remark"));
+    check(&mut window, "empty suggestion");
+    window.harness.get_by_role(eframe::egui::Role::MultilineTextInput).type_text("Snow on the roofs in winter");
+    window.wait("the text on the disk", |w| !w.report(5).comment.is_empty());
+    check(&mut window, "suggestion");
+    window.click("Settings");
+    window.wait_for("The server cannot be reached.");
+    check(&mut window, "settings with a key");
+}
+
+#[test]
 fn english_fits_into_the_smallest_window() {
     let (mut window, _turn) = open(SMALL, |_, store| fill(store));
     check(&mut window, "small");

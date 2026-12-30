@@ -68,7 +68,7 @@ fn fill(store: &Store, reports: &[Report], path: &Path, at: i64) -> Result<()> {
     zip.start_file("reports.md", options)?;
     zip.write_all(summary(reports).as_bytes())?;
     for report in reports {
-        for image in std::iter::once(&report.shot).chain(&report.references) {
+        for image in report.pictures() {
             let source = store.folder(report.number).join(&image.file);
             let bytes = std::fs::read(&source).with_context(|| {
                 say!("у звіті №{} немає файлу {}", "report #{} has no file {}", report.number, image.file)
@@ -107,13 +107,15 @@ fn summary(reports: &[Report]) -> String {
                 let feet = tr("Ноги гравця", "Feet of the player");
                 let _ = writeln!(out, "- {feet} `x y z`: `{:.3} {:.3} {:.3}`", p.x, p.y, p.z);
             }
+            None if report.is_text() => {}
             None => {
                 let _ =
                     writeln!(out, "- {}: {}.", tr("Місце невідоме", "Unknown location"), text::no_pose(report.no_pose));
             }
         }
+        let size = report.shot.as_ref().map_or((0.0, 0.0), |shot| (shot.width as f32, shot.height as f32));
         for (i, mark) in report.marks.iter().enumerate() {
-            let (x, y) = (mark.x * report.shot.width as f32, mark.y * report.shot.height as f32);
+            let (x, y) = (mark.x * size.0, mark.y * size.1);
             let line = say!(
                 "Позначка {} на знімку, пікселі від лівого верхнього кута: {x:.0}, {y:.0}",
                 "Mark {} on the picture, pixels from the top left corner: {x:.0}, {y:.0}",
@@ -129,9 +131,13 @@ fn summary(reports: &[Report]) -> String {
             Source::Hotkey => tr("знімок вікна гри", "screenshot of the game's window"),
             Source::Photo => tr("фото камерою VRChat", "photo with VRChat's camera"),
             Source::File => tr("додане зображення", "added picture"),
+            Source::Text => tr("побажання без знімка", "suggestion without a picture"),
         };
-        let _ = writeln!(out, "- {} {}, {source}", tr("Знято", "Taken"), text::date(&report.taken_at));
-        let _ = writeln!(out, "\n![{}]({}/{})", tr("знімок", "picture"), folder(report), report.shot.file);
+        let made = if report.is_text() { tr("Написано", "Written") } else { tr("Знято", "Taken") };
+        let _ = writeln!(out, "- {made} {}, {source}\n", text::date(&report.taken_at));
+        if let Some(shot) = &report.shot {
+            let _ = writeln!(out, "![{}]({}/{})", tr("знімок", "picture"), folder(report), shot.file);
+        }
         for (i, image) in report.references.iter().enumerate() {
             let _ = writeln!(out, "![{} {}]({}/{})", tr("референс", "reference"), i + 1, folder(report), image.file);
         }
@@ -185,6 +191,21 @@ mod tests {
         let text = String::from_utf8(read(&mut zip, "reports.md")).unwrap();
         assert!(text.contains("`12.345 1.702 -88.120 245.60 -10.00 60.00`"), "{text}");
         assert!(text.contains("кута: 8, 2") && text.contains("світ не передає позицію"), "{text}");
+    }
+
+    #[test]
+    fn a_suggestion_has_no_place_to_speak_of() {
+        crate::language::Language::Ukrainian.apply();
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("reports"), false).unwrap();
+        store.create_text(1798637330123, draft().world.unwrap()).unwrap();
+        store.update(1, |r| r.comment = "Сніг на дахах".into()).unwrap();
+        store.add_reference(1, &picture(3)).unwrap();
+        store.reload();
+        let text = summary(&store.all());
+        assert!(text.contains("Сніг на дахах") && text.contains("побажання без знімка"), "{text}");
+        assert!(!text.contains("Місце") && !text.contains("знімок]") && text.contains("(0001/ref-1.png)"), "{text}");
+        write_zip(&store, &store.all(), &dir.path().join("out.zip"), 0).unwrap();
     }
 
     #[test]

@@ -29,6 +29,10 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             {
                 app.choose_reports(ui.ctx());
             }
+            let label = tr("Написати побажання без знімка", "Write a suggestion without a picture");
+            if icon_button(ui, icon::MESSAGE, label).clicked() {
+                app.write_suggestion();
+            }
         });
     });
     filters(app, ui);
@@ -123,16 +127,27 @@ fn card(app: &mut App, ui: &mut Ui, report: &Report) {
     }
 
     let thumb = Rect::from_min_size(rect.min + Vec2::splat((CARD_HEIGHT - THUMB.y) / 2.0), THUMB);
-    let shot = app.store.folder(report.number).join(&report.shot.file);
-    cover(ui, thumb, 6, app.images.get(&shot, THUMB_SIDE));
+    match report.pictures().next() {
+        Some(picture) => {
+            let path = app.store.folder(report.number).join(&picture.file);
+            cover(ui, thumb, 6, app.images.get(&path, THUMB_SIDE));
+        }
+        None => {
+            ui.painter().rect_filled(thumb, 6.0, CONTROL);
+            ui.painter().text(thumb.center(), Align2::CENTER_CENTER, icon::MESSAGE, icons(22.0), FAINT);
+        }
+    }
 
     let left = thumb.right() + 11.0;
     let width = rect.right() - 10.0 - left;
     let top = thumb.top() + 7.0;
     ui.painter().text(pos2(left, top), Align2::LEFT_CENTER, number(report.number), semibold(14.0), TEXT);
     ui.painter().text(pos2(left + width, top), Align2::RIGHT_CENTER, short_date(&report.taken_at), text(12.5), FAINT);
-    let (words, ink) =
-        if comment.is_empty() { (tr("Без коментаря", "No comment"), FAINT) } else { (comment, DIM) };
+    let (words, ink) = match comment {
+        "" if report.is_text() => (tr("Ще нічого не написано", "Nothing is written yet"), FAINT),
+        "" => (tr("Без коментаря", "No comment"), FAINT),
+        comment => (comment, DIM),
+    };
     let words = lines(ui, words, text(14.0), ink, width, 2);
     ui.painter().galley(pos2(left, top + 9.0), words, ink);
 
@@ -145,9 +160,11 @@ fn card(app: &mut App, ui: &mut Ui, report: &Report) {
         at += paint_line(ui, pos2(at, bottom), words) + 11.0;
     };
     if report.status == Status::Fixed {
-        tag(icon::CHECK, tr("виправлено", "fixed"), GREEN);
+        let done = if report.is_text() { tr("зроблено", "done") } else { tr("виправлено", "fixed") };
+        tag(icon::CHECK, done, GREEN);
     }
     match report.pose {
+        _ if report.is_text() => tag(icon::MESSAGE, tr("побажання", "suggestion"), FAINT),
         Some(_) => tag(icon::PLACE, tr("є місце", "location"), FAINT),
         None => tag(icon::PLACE, tr("без місця", "no location"), alpha(ACCENT, 0.85)),
     }
