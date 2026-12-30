@@ -37,6 +37,7 @@ pub mod icon {
     pub const PICTURE: &str = "\u{E8B9}";
     pub const CHECK: &str = "\u{E73E}";
     pub const MESSAGE: &str = "\u{E8BD}";
+    pub const ANSWER: &str = "\u{E97A}";
 }
 
 pub fn alpha(color: Color32, alpha: f32) -> Color32 {

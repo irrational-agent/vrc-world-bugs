@@ -60,7 +60,10 @@ fn check(window: &mut Window, name: &str) {
 
 #[test]
 fn every_page_speaks_english() {
-    let (mut window, _turn) = open(WIDE, |_, store| fill(store));
+    let (mut window, _turn) = open(WIDE, |_, store| {
+        fill(store);
+        store.update(1, |r| r.answer = Some("Thank you!".into())).unwrap();
+    });
     assert!(window.sees("#4") && window.sees("Mark as fixed") && window.sees("Export 3 reports"));
     check(&mut window, "report");
     window.click_part("The lamp");
@@ -69,9 +72,10 @@ fn every_page_speaks_english() {
     window.click_part("#2");
     assert!(window.sees("Unknown location") && window.sees("This moment is not in the game's log."));
     check(&mut window, "report without a place");
-    window.click_part("Fixed");
+    window.click_part("Closed");
     window.click_part("The door");
     assert!(window.sees("Reopen") && window.sees("Export 1 report"));
+    assert!(window.sees("Answer of the author of the world"));
     check(&mut window, "fixed");
     window.click("Delete the report");
     window.wait_for("Report #1 is in the Recycle Bin");
@@ -160,11 +164,12 @@ fn the_export_speaks_english() {
     let world = Some(World { id: OTHER.0.into(), name: OTHER.1.into(), version: None });
     let draft = Draft { at: now(), source: Source::Hotkey, world, pose: Err(NoPose::WorldSilent) };
     let number = store.create(draft, &Picture::from_bytes(&visit::png(5)).unwrap()).unwrap().number;
-    store.update(number, |r| r.status = Status::Fixed).unwrap();
+    store.update(number, |r| (r.status, r.answer) = (Status::Fixed, Some("Thank you!".into()))).unwrap();
     let path = dir.path().join("out.zip");
     write_zip(&store, &store.all(), &path, now()).unwrap();
     let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
     let text = std::io::read_to_string(zip.by_name("reports.md").unwrap()).unwrap();
     assert!(text.contains("## Bug 5 (fixed)") && text.contains("- Unknown location: the world does not share"));
+    assert!(text.contains("Answer of the author of the world: Thank you!"));
     assert!(!is_ukrainian(&text), "{text}");
 }

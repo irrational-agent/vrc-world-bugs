@@ -14,6 +14,7 @@ pub const KEY: &str = "wb_friend";
 pub struct Data {
     pub reports: BTreeMap<String, Value>,
     pub files: BTreeMap<(String, String), Vec<u8>>,
+    answers: BTreeMap<String, String>,
     revisions: BTreeMap<String, u64>,
     revision: u64,
     /// Methods and paths, in the order in which they came.
@@ -50,6 +51,12 @@ impl Collector {
         data.reports.get_mut(id).unwrap()["status"] = json!(status);
         data.touch(id);
     }
+
+    pub fn write(&self, id: &str, answer: &str) {
+        let mut data = self.data.lock().unwrap();
+        data.answers.insert(id.to_owned(), answer.to_owned());
+        data.touch(id);
+    }
 }
 
 impl Data {
@@ -78,7 +85,11 @@ impl Data {
         if let Some(after) = path.strip_prefix("/api/reports?mine&after=") {
             let after: u64 = after.parse().unwrap();
             let news = self.revisions.iter().filter(|(id, at)| **at > after && self.reports.contains_key(*id));
-            let reports: Vec<_> = news.map(|(id, _)| json!({ "report": self.reports[id] })).collect();
+            let item = |id: &String| {
+                let answer = self.answers.get(id).map(|text| json!({ "text": text, "at": 1 }));
+                json!({ "report": self.reports[id], "status": self.reports[id]["status"], "answer": answer })
+            };
+            let reports: Vec<_> = news.map(|(id, _)| item(id)).collect();
             return (200, json!({ "reports": reports, "revision": self.revision, "more": false }));
         }
         let mut parts = path.strip_prefix("/api/reports/").unwrap().split('/');

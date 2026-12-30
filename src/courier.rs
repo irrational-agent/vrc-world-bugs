@@ -1,4 +1,5 @@
-//! Carries the reports to the server that collects them for the author of the world, and brings back which bugs are fixed.
+//! Carries the reports to the server that collects them for the author of the world, and brings back which bugs are
+//! fixed and what the author has answered.
 //!
 //! Nothing is sent until the person has agreed to it and the program has a key. A report goes only if its world collects
 //! reports on that server and it has a comment.
@@ -19,8 +20,8 @@ use crate::store::{Report, Status, Store};
 
 pub const SERVER: &str = "https://bugs.irrational-agent.dev";
 /// The version of the text to which the person agrees. The server knows it too.
-const AGREEMENT: u32 = 1;
-/// How often to ask what the author has fixed.
+const AGREEMENT: u32 = 2;
+/// How often to ask what the author has fixed or answered.
 const ASK_EVERY: Duration = Duration::from_secs(300);
 const LOOK_EVERY: Duration = Duration::from_secs(5);
 const FIRST_RETRY: Duration = Duration::from_secs(30);
@@ -39,6 +40,8 @@ pub struct Access {
 struct Sync {
     /// The last change on the server that is known here.
     revision: u64,
+    /// Program 0.2.0 passed over the answers, so everything is asked for once more after it.
+    answers: bool,
     reports: BTreeMap<String, Sent>,
     /// Deleted here, but not there yet.
     deleted: BTreeSet<String>,
@@ -202,12 +205,18 @@ struct News {
 #[derive(Deserialize)]
 struct Item {
     report: Head,
+    status: Status,
+    answer: Option<Words>,
 }
 
 #[derive(Deserialize)]
 struct Head {
     id: String,
-    status: Status,
+}
+
+#[derive(Deserialize)]
+struct Words {
+    text: String,
 }
 
 #[derive(Deserialize)]
@@ -233,7 +242,11 @@ impl Courier {
             .build();
         let access: Access = read(&home.join("server.json"));
         let state = if access.key.is_some() { State::Connecting } else { State::NoKey };
-        let inner = Inner { access, sending, sync: read(&home.join("sync.json")), state, ..Default::default() };
+        let mut sync: Sync = read(&home.join("sync.json"));
+        if !std::mem::replace(&mut sync.answers, true) {
+            sync.revision = 0;
+        }
+        let inner = Inner { access, sending, sync, state, ..Default::default() };
         Arc::new(Self {
             store,
             home: home.to_owned(),
@@ -421,10 +434,12 @@ impl Courier {
         ready
     }
 
-    /// Differs after any change except that of the status, also when a picture was replaced by another with the same name.
+    /// Differs after any change that the person makes except that of the status, also when a picture was replaced by another
+    /// with the same name.
     fn content(&self, report: &Report) -> String {
         let mut hash = Sha256::new();
-        hash.update(serde_json::to_vec(&Report { status: Status::Open, ..report.clone() }).unwrap_or_default());
+        let own = Report { status: Status::Open, answer: None, ..report.clone() };
+        hash.update(serde_json::to_vec(&own).unwrap_or_default());
         for path in self.pictures(report) {
             let about = path.metadata().ok();
             let written = about.as_ref().and_then(|m| m.modified().ok()).unwrap_or(SystemTime::UNIX_EPOCH);
@@ -467,24 +482,28 @@ impl Courier {
             let after = self.inner.lock().unwrap().sync.revision;
             let news: News = self.ask("GET", &format!("/api/reports?mine&after={after}"), Some(key), None)?;
             let numbers: HashMap<String, u32> = self.store.all().into_iter().map(|r| (r.id, r.number)).collect();
-            for Item { report: Head { id, status } } in news.reports {
+            for Item { report: Head { id }, status, answer } in news.reports {
+                let answer = answer.map(|words| words.text);
                 let mut inner = self.inner.lock().unwrap();
                 let Some(sent) = inner.sync.reports.get_mut(&id) else { continue };
                 let agreed = std::mem::replace(&mut sent.status, status);
                 drop(inner);
                 let Some(&number) = numbers.get(&id) else { continue };
-                if agreed == status {
-                    continue;
-                }
-                let (mut changed, mut text) = (false, false);
+                let (mut moved, mut answered, mut text) = (false, false, false);
                 let saved = self.store.update(number, |report| {
-                    (changed, text) = (report.status != status, report.is_text());
-                    report.status = status;
+                    text = report.is_text();
+                    // Otherwise the person has changed the status here, and that goes to the server soon.
+                    if agreed != status {
+                        moved = report.status != status;
+                        report.status = status;
+                    }
+                    answered = answer.is_some() && report.answer != answer;
+                    report.answer = answer;
                 });
                 if let Err(e) = saved {
                     (self.tell)(Some(format!("{e:#}")));
-                } else if changed {
-                    (self.tell)(Some(news_text(number, status, text)));
+                } else if moved || answered {
+                    (self.tell)(Some(news_text(number, moved.then_some(status), answered, text)));
                 }
             }
             let mut inner = self.inner.lock().unwrap();
@@ -526,7 +545,8 @@ impl Courier {
                 let bytes = std::fs::read(&picture).map_err(|_| Trouble::Refused(Refusal::Other))?;
                 files.insert(name, hex(&Sha256::digest(&bytes)));
             }
-            let body = serde_json::json!({ "report": report, "files": files });
+            let own = Report { answer: None, ..report.clone() };
+            let body = serde_json::json!({ "report": own, "files": files });
             let Missing { missing } = self.ask("PUT", &path, Some(key), Some(&body))?;
             for name in missing.iter().filter(|name| files.contains_key(*name)) {
                 let picture = self.store.folder(report.number).join(name);
@@ -610,16 +630,25 @@ impl Courier {
     }
 }
 
-fn news_text(number: u32, status: Status, text: bool) -> String {
-    match (status, text) {
-        (Status::Fixed, false) => say!("Автор світу виправив №{number}", "The author of the world has fixed #{number}"),
-        (Status::Fixed, true) => {
+fn news_text(number: u32, moved: Option<Status>, answered: bool, text: bool) -> String {
+    let news = match (moved, text) {
+        (Some(Status::Fixed), false) => {
+            say!("Автор світу виправив №{number}", "The author of the world has fixed #{number}")
+        }
+        (Some(Status::Fixed), true) => {
             say!("Автор світу виконав побажання №{number}", "The author of the world has done what #{number} asks for")
         }
-        (Status::Open, _) => {
+        (Some(Status::Declined), _) => {
+            say!("Автор світу відхилив №{number}", "The author of the world has declined #{number}")
+        }
+        (Some(Status::Open), _) => {
             say!("Автор світу знову відкрив №{number}", "The author of the world has reopened #{number}")
         }
-    }
+        (None, _) => {
+            return say!("Автор світу відповів на №{number}", "The author of the world has answered #{number}");
+        }
+    };
+    if answered { format!("{news} {}", tr("і відповів на нього", "and answered it")) } else { news }
 }
 
 pub fn offline() -> &'static str {

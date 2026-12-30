@@ -89,10 +89,17 @@ fn folder(report: &Report) -> String {
 fn summary(reports: &[Report]) -> String {
     let mut out = format!("# {}\n", tr("Помилки у світі VRChat", "Bugs in a VRChat world"));
     for report in reports {
-        let done = if report.status == Status::Fixed { tr(" (виправлено)", " (fixed)") } else { "" };
+        let done = match report.status {
+            Status::Open => "",
+            Status::Fixed => tr(" (виправлено)", " (fixed)"),
+            Status::Declined => tr(" (відхилено)", " (declined)"),
+        };
         let _ = write!(out, "\n## {}{done}\n\n", say!("№{}", "Bug {}", report.number));
         let comment = report.comment.trim();
         let _ = writeln!(out, "{}\n", if comment.is_empty() { tr("Без коментаря.", "No comment.") } else { comment });
+        if let Some(answer) = &report.answer {
+            let _ = writeln!(out, "{}: {answer}\n", tr("Відповідь автора світу", "Answer of the author of the world"));
+        }
         match &report.pose {
             Some(pose) => {
                 let _ = writeln!(out, "- {} `x y z yaw pitch fov`: `{}`", tr("Камера", "Camera"), pose.numbers());

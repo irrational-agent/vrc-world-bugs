@@ -3,8 +3,8 @@
 use std::time::Instant;
 
 use eframe::egui::{
-    self, Align, CursorIcon, Id, Label, Layout, Rect, RichText, ScrollArea, Sense, StrokeKind, TextEdit, Ui, Vec2,
-    pos2, vec2,
+    self, Align, CursorIcon, Frame, Id, Label, Layout, Margin, Rect, RichText, ScrollArea, Sense, StrokeKind, TextEdit,
+    Ui, Vec2, pos2, vec2,
 };
 
 use super::theme::*;
@@ -41,6 +41,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             ui.allocate_ui_with_layout(vec2(width - PLACE_WIDTH - 22.0, 0.0), Layout::top_down(Align::Min), |ui| {
                 comment(app, ui, &report);
                 ui.add_space(6.0);
+                answer(ui, &report);
                 references(app, ui, &report);
             });
             ui.add_space(14.0);
@@ -110,8 +111,8 @@ fn header(app: &mut App, ui: &mut Ui, report: &Report) {
             {
                 open(&app.store.folder(report.number).join(&shot.file));
             }
-            let fixed = report.status == Status::Fixed;
-            let label = if fixed {
+            let closed = report.status != Status::Open;
+            let label = if closed {
                 tr("Повернути до відкритих", "Reopen")
             } else if report.is_text() {
                 tr("Позначити зробленим", "Mark as done")
@@ -119,7 +120,7 @@ fn header(app: &mut App, ui: &mut Ui, report: &Report) {
                 tr("Позначити виправленою", "Mark as fixed")
             };
             if secondary(ui, label).clicked() {
-                let status = if fixed { Status::Open } else { Status::Fixed };
+                let status = if closed { Status::Open } else { Status::Fixed };
                 app.change(report.number, |r| r.status = status);
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -204,6 +205,36 @@ fn comment(app: &mut App, ui: &mut Ui, report: &Report) {
         comment.changed = Some(Instant::now());
         ui.ctx().request_repaint_after(super::SAVE_AFTER);
     }
+}
+
+/// What the author of the world has answered.
+fn answer(ui: &mut Ui, report: &Report) {
+    let Some(answer) = &report.answer else { return };
+    let inside = Frame::new().inner_margin(Margin { left: 14, ..Margin::ZERO }).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        title(ui, tr("Відповідь автора світу", "Answer of the author of the world"));
+        // Lines of text stand closer to each other than buttons.
+        ui.spacing_mut().interact_size.y = 0.0;
+        ui.spacing_mut().item_spacing = vec2(0.0, 3.0);
+        for line in answer.lines() {
+            if line.trim().is_empty() {
+                ui.add_space(6.0);
+                continue;
+            }
+            ui.horizontal_wrapped(|ui| {
+                for (part, link) in text::links(line) {
+                    if link {
+                        ui.hyperlink(part);
+                    } else {
+                        ui.label(part);
+                    }
+                }
+            });
+        }
+    });
+    let edge = inside.response.rect;
+    ui.painter().vline(edge.left() + 1.0, edge.y_range(), (2.0, ACCENT));
+    ui.add_space(10.0);
 }
 
 /// To which world a suggestion belongs.

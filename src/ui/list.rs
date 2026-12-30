@@ -70,7 +70,7 @@ fn filters(app: &mut App, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.x = 6.0;
         for (name, filter) in [
             (tr("Відкриті", "Open"), Filter::Open),
-            (tr("Виправлені", "Fixed"), Filter::Fixed),
+            (tr("Закриті", "Closed"), Filter::Closed),
             (tr("Усі", "All"), Filter::All),
         ] {
             let count = app.of_world().filter(|r| filter.takes(r.status)).count();
@@ -90,7 +90,7 @@ fn cards(app: &mut App, ui: &mut Ui) {
                 tr("Тут з'являться знайдені помилки.", "The bugs you find will appear here.")
             }
             Filter::Open => tr("Відкритих помилок немає.", "There are no open bugs."),
-            Filter::Fixed => tr("Виправлених помилок ще немає.", "There are no fixed bugs yet."),
+            Filter::Closed => tr("Закритих помилок ще немає.", "There are no closed bugs yet."),
             Filter::All => tr("Помилок немає.", "There are no bugs."),
         };
         ui.label(RichText::new(text).color(FAINT));
@@ -153,15 +153,24 @@ fn card(app: &mut App, ui: &mut Ui, report: &Report) {
 
     let mut at = left;
     let bottom = thumb.bottom() - 6.0;
+    // The most important ones come first. What does not fit is left out.
     let mut tag = |glyph: &str, words: &str, color: Color32| {
         let glyph = ui.painter().layout_no_wrap(glyph.to_owned(), icons(11.0), color);
-        at += paint_line(ui, pos2(at, bottom), glyph) + 4.0;
         let words = ui.painter().layout_no_wrap(words.to_owned(), text(12.5), color);
+        if at + glyph.size().x + 4.0 + words.size().x > left + width {
+            return;
+        }
+        at += paint_line(ui, pos2(at, bottom), glyph) + 4.0;
         at += paint_line(ui, pos2(at, bottom), words) + 11.0;
     };
-    if report.status == Status::Fixed {
-        let done = if report.is_text() { tr("зроблено", "done") } else { tr("виправлено", "fixed") };
-        tag(icon::CHECK, done, GREEN);
+    match report.status {
+        Status::Open => {}
+        Status::Fixed if report.is_text() => tag(icon::CHECK, tr("зроблено", "done"), GREEN),
+        Status::Fixed => tag(icon::CHECK, tr("виправлено", "fixed"), GREEN),
+        Status::Declined => tag(icon::CLOSE, tr("відхилено", "declined"), DIM),
+    }
+    if report.answer.is_some() {
+        tag(icon::ANSWER, tr("відповідь", "answer"), ACCENT);
     }
     match report.pose {
         _ if report.is_text() => tag(icon::MESSAGE, tr("побажання", "suggestion"), FAINT),

@@ -32,7 +32,7 @@ fn the_list_and_one_report() {
     window.click_part("№2");
     assert!(window.sees("Місце невідоме"));
     window.shot("report without a place");
-    window.click_part("Виправлені");
+    window.click_part("Закриті");
     window.click_part("Двері відчиняються");
     window.shot("fixed");
     assert!(window.sees("Повернути до відкритих"));
@@ -90,6 +90,26 @@ fn a_suggestion_is_only_text() {
     assert_eq!(window.report(5).status, Status::Fixed);
     window.click("Як надіслати це автору світу?");
     assert!(window.sees("Погоджуюсь, надсилати"));
+}
+
+#[test]
+fn the_answer_of_the_author_is_shown() {
+    let mut window = open(WIDE, |_, store| {
+        fill(store);
+        let answer = "Дякуємо! Уночі вікна мають світитися, а вдень ні, тож це виправлено в новій версії світу.\n\nПодробиці: https://github.com/irrational-agent/vrc-world-bugs/issues/1.";
+        store.update(4, |r| (r.status, r.answer) = (Status::Fixed, Some(answer.into()))).unwrap();
+        store.update(3, |r| (r.status, r.answer) = (Status::Declined, Some("Ліхтар там і стоїть.".into()))).unwrap();
+        store.update(2, |r| r.answer = Some("Подивлюся.".into())).unwrap();
+    });
+    window.click_part("Закриті");
+    window.click_part("Вікна світяться");
+    assert!(window.sees("Відповідь автора світу") && window.sees("vrc-world-bugs/issues/1"));
+    window.shot("answer");
+    window.click_part("Ліхтар стоїть");
+    window.shot("declined");
+    window.click("Повернути до відкритих");
+    let report = window.report(3);
+    assert_eq!((report.status, report.answer.as_deref()), (Status::Open, Some("Ліхтар там і стоїть.")));
 }
 
 #[test]

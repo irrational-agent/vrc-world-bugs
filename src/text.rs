@@ -20,6 +20,22 @@ pub fn no_pose(reason: Option<NoPose>) -> &'static str {
     }
 }
 
+/// Splits a line into plain words and addresses of pages, which are marked with `true`.
+pub fn links(line: &str) -> Vec<(&str, bool)> {
+    let mut parts = Vec::new();
+    let mut rest = line;
+    while let Some(start) = rest.find("https://") {
+        let (before, address) = rest.split_at(start);
+        let end = address.find(|c: char| c.is_whitespace() || "<>\"«»".contains(c)).unwrap_or(address.len());
+        let address = address[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')']);
+        parts.extend([(before, false), (address, true)]);
+        rest = &rest[start + address.len()..];
+    }
+    parts.push((rest, false));
+    parts.retain(|(part, _)| !part.is_empty());
+    parts
+}
+
 /// What to keep in mind about a pose that may differ from the picture.
 pub fn pose_note(report: &Report) -> Option<&'static str> {
     let pose = report.pose.as_ref()?;
@@ -103,6 +119,21 @@ fn day_and_month(iso: &str) -> Option<(u32, &'static str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn addresses_are_found_in_a_line() {
+        assert_eq!(links("Готово."), [("Готово.", false)]);
+        assert_eq!(links(""), []);
+        let line = "Див. https://example.com/a?b=1, а також «https://example.com/2».";
+        let expected = [
+            ("Див. ", false),
+            ("https://example.com/a?b=1", true),
+            (", а також «", false),
+            ("https://example.com/2", true),
+            ("».", false),
+        ];
+        assert_eq!(links(line), expected);
+    }
 
     #[test]
     fn plurals() {

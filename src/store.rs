@@ -35,6 +35,8 @@ pub enum Source {
 pub enum Status {
     Open,
     Fixed,
+    /// The author of the world has decided not to change anything.
+    Declined,
 }
 
 /// Why a report has no place.
@@ -94,6 +96,9 @@ pub struct Report {
     pub marks: Vec<Mark>,
     #[serde(default)]
     pub references: Vec<Image>,
+    /// What the author of the world has answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
 }
 
 impl Report {
@@ -233,6 +238,7 @@ impl Store {
             shot: shot.map(|picture| write_picture(&folder, "shot", picture)).transpose()?,
             marks: Vec::new(),
             references: Vec::new(),
+            answer: None,
         };
         let written = write(&folder, &report)?;
         // A number is not used again, or "bug 12" in an old message would point to another bug.

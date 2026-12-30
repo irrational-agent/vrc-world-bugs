@@ -167,15 +167,66 @@ fn the_status_travels_both_ways() {
     assert_eq!(collector.data.lock().unwrap().reports[&made.id]["status"], "fixed");
 }
 
+#[test]
+fn the_answer_of_the_author_comes_and_does_not_go_back() {
+    let collector = Collector::start();
+    let (visit, engine) = start(&collector, true);
+    let made = report(&engine, DESCENT, "Стіна");
+    let other = report(&engine, DESCENT, "Діра");
+    until("both are sent", || sent(&engine, made.number) && sent(&engine, other.number));
+    drop(engine);
+    let again = |name: &str| {
+        let mut config = visit.config();
+        let to = config.home.with_file_name(name);
+        copy_to(&config.home, &to);
+        config.home = to;
+        config
+    };
+
+    collector.mark(&made.id, "declined");
+    collector.write(&made.id, "Так було й насправді.");
+    collector.write(&other.id, "Дивлюся.");
+    collector.data.lock().unwrap().asked.clear();
+    let config = again("home 2");
+    let sync = config.home.join("sync.json");
+    let engine = Engine::start(config, || {}).unwrap();
+    let told = [(); 2].map(|()| match wait(&engine, |e| matches!(e, Event::Done(_))) {
+        Event::Done(text) => text,
+        other => panic!("{other:?}"),
+    });
+    assert!(told.contains(&"Автор світу відхилив №1 і відповів на нього".to_owned()), "{told:?}");
+    assert!(told.contains(&"Автор світу відповів на №2".to_owned()), "{told:?}");
+    let now = engine.store.get(made.number).unwrap();
+    assert_eq!((now.status, now.answer.as_deref()), (Status::Declined, Some("Так було й насправді.")));
+    assert_eq!(engine.store.get(other.number).unwrap().status, Status::Open);
+    std::thread::sleep(Duration::from_millis(600));
+    let asked = collector.data.lock().unwrap().asked.clone();
+    assert!(asked.iter().all(|line| line.starts_with("GET ")), "{asked:?}");
+
+    // Program 0.2.0 has passed over the answers. The new one asks for them once more.
+    let known = std::fs::read_to_string(&sync).unwrap();
+    assert!(known.contains(r#""answers": true"#));
+    let config = again("home 3");
+    let mut old: serde_json::Value = serde_json::from_str(&known).unwrap();
+    old.as_object_mut().unwrap().remove("answers");
+    std::fs::write(config.home.join("sync.json"), old.to_string()).unwrap();
+    let engine = Engine::start(config, || {}).unwrap();
+    until("the answer is there", || engine.store.get(other.number).unwrap().answer.is_some());
+}
+
 /// The first engine still runs on its folder, so the second one gets another.
 fn copy(home: &std::path::Path) -> PathBuf {
     let to = home.with_file_name("home 2");
+    copy_to(home, &to);
+    to
+}
+
+fn copy_to(home: &std::path::Path, to: &std::path::Path) {
     for entry in walk(home) {
         let target = to.join(entry.strip_prefix(home).unwrap());
         std::fs::create_dir_all(target.parent().unwrap()).unwrap();
         std::fs::copy(&entry, target).unwrap();
     }
-    to
 }
 
 fn walk(dir: &std::path::Path) -> Vec<PathBuf> {

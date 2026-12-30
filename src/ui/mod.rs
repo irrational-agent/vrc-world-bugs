@@ -38,7 +38,7 @@ const LIST_WIDTH: f32 = 372.0;
 #[derive(Clone, Copy, PartialEq)]
 enum Filter {
     Open,
-    Fixed,
+    Closed,
     All,
 }
 
@@ -46,7 +46,7 @@ impl Filter {
     fn takes(self, status: Status) -> bool {
         match self {
             Filter::Open => status == Status::Open,
-            Filter::Fixed => status == Status::Fixed,
+            Filter::Closed => status != Status::Open,
             Filter::All => true,
         }
     }
