@@ -1,0 +1,131 @@
+// Reports from the server for the one who fixes the world. Needs nothing but Node.js and the author's key.
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+
+const HELP = `node inbox.mjs <command>
+
+  list [--all]            show the open reports, or the fixed ones too
+  pull <folder> [--all]   download them: reports.md for reading, reports.json for programs, a folder for every report
+  fixed <report>...       mark bugs as fixed. The one who sent a report sees it in the program
+  open <report>...        open them again
+
+A report is named by the beginning of its id, as "list" shows it.`;
+
+const SERVER = process.env.WORLD_BUGS_SERVER ?? "https://bugs.irrational-agent.dev";
+const home = process.env.WORLD_BUGS_HOME ?? join(homedir(), ".world-bugs");
+
+function stop(text) {
+	console.error(text);
+	process.exit(1);
+}
+
+function key() {
+	try {
+		return JSON.parse(readFileSync(join(home, "server.json"), "utf8")).key;
+	} catch {
+		return stop(`There is no key in ${join(home, "server.json")}`);
+	}
+}
+
+async function ask(method, path, body) {
+	const headers = { Authorization: `Bearer ${key()}` };
+	const answer = await fetch(SERVER + path, { method, headers, body: body && JSON.stringify(body) });
+	if (!answer.ok) stop(`${method} ${path}: ${answer.status} ${await answer.text()}`);
+	return answer;
+}
+
+async function all() {
+	const found = new Map();
+	for (let after = 0, more = true; more; ) {
+		const page = await (await ask("GET", `/api/reports?after=${after}`)).json();
+		for (const item of page.reports) found.set(item.report.id, item);
+		({ revision: after, more } = page);
+	}
+	return [...found.values()].sort((a, b) => Date.parse(a.report.taken_at) - Date.parse(b.report.taken_at));
+}
+
+const short = (item) => item.report.id.slice(0, 8);
+const sender = ({ from }) => from.name || `${from.role} ${from.key}`;
+const round = (n) => Math.round(n * 1000) / 1000;
+
+/** The same six numbers as in the exported ZIP: x y z yaw pitch fov. */
+function camera(item) {
+	const { pose } = item.report;
+	if (!pose) return item.report.shot ? "unknown" : "none, it is a suggestion";
+	const c = pose.camera;
+	return [c.x, c.y, c.z, c.yaw, c.pitch, c.fov].map(round).join(" ");
+}
+
+function print(items) {
+	if (items.length === 0) console.log("No reports");
+	for (const item of items) {
+		const { report } = item;
+		console.log(`${short(item)}  ${report.status}  ${report.taken_at.slice(0, 16)}  ${sender(item)} #${report.number}`);
+		console.log(`          ${report.comment.replaceAll("\n", "\n          ")}`);
+		console.log(`          camera ${camera(item)}  world version ${report.world.version ?? "unknown"}\n`);
+	}
+}
+
+function describe(item) {
+	const { report } = item;
+	const files = [report.shot, ...report.references].filter(Boolean).map((image) => image.file).filter((name) => item.files.includes(name));
+	const marks = report.marks.map((m) => `${Math.round(m.x * 100)}% × ${Math.round(m.y * 100)}%`).join(", ");
+	return [
+		`## ${short(item)}: ${report.comment.split("\n")[0]}`,
+		"",
+		report.comment.includes("\n") ? `${report.comment}\n` : null,
+		`- Status: ${report.status}`,
+		`- From: ${sender(item)}, their report #${report.number}, ${report.taken_at}`,
+		`- World version: ${report.world.version ?? "unknown"}`,
+		`- Camera, x y z yaw pitch fov: ${camera(item)}`,
+		report.pose && !report.pose.fov_exact ? "- The field of view is approximate: the visitor was in a headset" : null,
+		marks ? `- Marks on the picture, from the left and from the top: ${marks}` : null,
+		"",
+		...files.map((name) => `![${name}](${short(item)}/${name})`),
+		"",
+	].filter((line) => line !== null).join("\n");
+}
+
+async function pull(folder, items) {
+	mkdirSync(folder, { recursive: true });
+	for (const item of items) {
+		const place = join(folder, short(item));
+		const note = join(place, "report.json");
+		const known = existsSync(note) ? JSON.parse(readFileSync(note, "utf8")) : null;
+		if (known?.updated_at === item.updated_at) continue;
+		mkdirSync(place, { recursive: true });
+		for (const name of item.files) {
+			const bytes = Buffer.from(await (await ask("GET", `/api/reports/${item.report.id}/${name}`)).arrayBuffer());
+			writeFileSync(join(place, `${name}.new`), bytes);
+			renameSync(join(place, `${name}.new`), join(place, name));
+		}
+		for (const name of known?.files ?? []) if (!item.files.includes(name)) rmSync(join(place, name), { force: true });
+		writeFileSync(note, JSON.stringify(item, null, 2));
+	}
+	writeFileSync(join(folder, "reports.json"), JSON.stringify(items, null, 2));
+	writeFileSync(join(folder, "reports.md"), `# Bugs\n\n${items.map(describe).join("\n")}`);
+	console.log(`${items.length} reports are in ${resolve(folder)}`);
+}
+
+async function mark(names, status) {
+	const items = await all();
+	const chosen = names.map((name) => {
+		const fitting = items.filter((item) => name.length >= 4 && item.report.id.startsWith(name));
+		return fitting.length === 1 ? fitting[0] : stop(`"${name}" fits ${fitting.length} reports`);
+	});
+	for (const item of chosen) {
+		await ask("PATCH", `/api/reports/${item.report.id}`, { status });
+		console.log(`${short(item)} ${status}: ${item.report.comment.split("\n")[0]}`);
+	}
+}
+
+const words = process.argv.slice(2).filter((word) => word !== "--all");
+const every = process.argv.includes("--all");
+const wanted = async () => (await all()).filter((item) => every || item.report.status === "open");
+const [command, ...rest] = words;
+if (command === "list") print(await wanted());
+else if (command === "pull" && rest.length === 1) await pull(rest[0], await wanted());
+else if (command === "fixed" && rest.length > 0) await mark(rest, "fixed");
+else if (command === "open" && rest.length > 0) await mark(rest, "open");
+else stop(HELP);

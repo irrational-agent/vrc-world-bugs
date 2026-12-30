@@ -1,0 +1,20 @@
+{
+	"name": "world-bugs-server",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "cf dev",
+		"check": "tsc --noEmit",
+		"test": "node --test",
+		"deploy:check": "cf deploy --dry-run",
+		"deploy": "cf deploy",
+		"admin": "node scripts/admin.mjs"
+	},
+	"devDependencies": {
+		"@cloudflare/vite-plugin": "^2.2.3",
+		"@cloudflare/workers-types": "^5.20261227.1",
+		"cf": "^1.4.0",
+		"typescript": "^7.1.2",
+		"vite": "^8.4.6"
+	}
+}
